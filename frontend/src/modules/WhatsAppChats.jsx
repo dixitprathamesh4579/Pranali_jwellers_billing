@@ -4,6 +4,7 @@ import React, {
     useState,
     useRef
 } from "react";
+
 import { apiFetch } from "../utils/api.js";
 import "./WhatsAppChats.css";
 
@@ -16,13 +17,182 @@ const formatTime = (date) => {
 
     return messageDate.toLocaleTimeString("en-IN", {
         hour: "2-digit",
-        minute: "2-digit",
+        minute: "2-digit"
     });
 };
 
 
+// ==========================================
+// AUTHENTICATED MEDIA RENDERER
+// ==========================================
+
+const WhatsAppMedia = ({ message }) => {
+    const [mediaUrl, setMediaUrl] = useState("");
+    const [mediaError, setMediaError] = useState(false);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        let objectUrl = null;
+        let cancelled = false;
+
+        const loadMedia = async () => {
+            try {
+                setLoading(true);
+                setMediaError(false);
+
+                const response = await apiFetch(
+                    `/whatsapp/media/${message.id}`
+                );
+
+                if (!response.ok) {
+                    throw new Error("Unable to load media.");
+                }
+
+                const blob = await response.blob();
+
+                objectUrl = URL.createObjectURL(blob);
+
+                if (!cancelled) {
+                    setMediaUrl(objectUrl);
+                    setLoading(false);
+                }
+
+            } catch (error) {
+                console.error("WhatsApp media loading error:", error);
+
+                if (!cancelled) {
+                    setMediaError(true);
+                    setLoading(false);
+                }
+            }
+        };
+
+        if (message.media_id) {
+            loadMedia();
+        } else {
+            setLoading(false);
+        }
+
+        return () => {
+            cancelled = true;
+
+            if (objectUrl) {
+                URL.revokeObjectURL(objectUrl);
+            }
+        };
+    }, [message.id, message.media_id]);
+
+    if (loading) {
+        return (
+            <div className="whatsapp-media-loading">
+                Loading attachment...
+            </div>
+        );
+    }
+
+    if (mediaError || !mediaUrl) {
+        return (
+            <div className="whatsapp-media-error">
+                Unable to load attachment.
+            </div>
+        );
+    }
+
+    const mimeType = String(
+        message.media_mime_type || ""
+    ).toLowerCase();
+
+    const isImage = mimeType.startsWith("image/");
+    const isVideo = mimeType.startsWith("video/");
+    const isPDF = mimeType === "application/pdf";
+
+    if (isImage) {
+        return (
+            <a
+                href={mediaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="whatsapp-image-link"
+            >
+                <img
+                    src={mediaUrl}
+                    alt={message.media_filename || "WhatsApp image"}
+                    className="whatsapp-chat-image"
+                />
+            </a>
+        );
+    }
+
+    if (isVideo) {
+        return (
+            <video
+                src={mediaUrl}
+                controls
+                preload="metadata"
+                className="whatsapp-chat-video"
+            >
+                Your browser does not support video playback.
+            </video>
+        );
+    }
+
+    if (isPDF) {
+        return (
+            <div className="whatsapp-chat-document">
+                <div className="whatsapp-document-icon">
+                    📄
+                </div>
+
+                <div className="whatsapp-document-info">
+                    <strong>
+                        {message.media_filename || "PDF Document"}
+                    </strong>
+
+                    <small>PDF Document</small>
+                </div>
+
+                <a
+                    href={mediaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="whatsapp-document-open"
+                >
+                    Open
+                </a>
+            </div>
+        );
+    }
+
+    return (
+        <div className="whatsapp-chat-document">
+            <div className="whatsapp-document-icon">
+                📎
+            </div>
+
+            <div className="whatsapp-document-info">
+                <strong>
+                    {message.media_filename || "Attachment"}
+                </strong>
+            </div>
+
+            <a
+                href={mediaUrl}
+                download={message.media_filename || "attachment"}
+                className="whatsapp-document-open"
+            >
+                Download
+            </a>
+        </div>
+    );
+};
+
+
+// ==========================================
+// MAIN WHATSAPP CHATS COMPONENT
+// ==========================================
 
 const WhatsAppChats = () => {
+
     const [conversations, setConversations] = useState([]);
     const [selectedConversation, setSelectedConversation] = useState(null);
     const [messages, setMessages] = useState([]);
@@ -32,7 +202,34 @@ const WhatsAppChats = () => {
 
     const [error, setError] = useState("");
 
-    // Fetch all conversations
+    const [messageInput, setMessageInput] = useState("");
+    const [sendingMessage, setSendingMessage] = useState(false);
+    const [sendError, setSendError] = useState("");
+
+    // Media states
+    const [selectedFile, setSelectedFile] = useState(null);
+    const [sendingMedia, setSendingMedia] = useState(false);
+    const fileInputRef = useRef(null);
+
+    // New Chat states
+    const [showNewChatModal, setShowNewChatModal] = useState(false);
+    const [newChatPhone, setNewChatPhone] = useState("");
+    const [newChatName, setNewChatName] = useState("");
+    const [creatingChat, setCreatingChat] = useState(false);
+    const [newChatError, setNewChatError] = useState("");
+
+    // Delete states
+    const [activeDeleteConversation, setActiveDeleteConversation] =
+        useState(null);
+
+    const longPressTimer = useRef(null);
+    const longPressTriggered = useRef(false);
+
+
+    // ==========================================
+    // FETCH CONVERSATIONS
+    // ==========================================
+
     const fetchConversations = useCallback(async () => {
         try {
             const response = await apiFetch("/whatsapp/conversations");
@@ -44,6 +241,7 @@ const WhatsAppChats = () => {
             const data = await response.json();
 
             setConversations(data.conversations || []);
+
         } catch (err) {
             setError(err.message || "Unable to load conversations.");
         } finally {
@@ -51,13 +249,17 @@ const WhatsAppChats = () => {
         }
     }, []);
 
-    // Mark conversation as read
+
+    // ==========================================
+    // MARK CONVERSATION AS READ
+    // ==========================================
+
     const markAsRead = async (conversationId) => {
         try {
             const response = await apiFetch(
                 `/whatsapp/conversations/${conversationId}/read`,
                 {
-                    method: "PATCH",
+                    method: "PATCH"
                 }
             );
 
@@ -72,12 +274,17 @@ const WhatsAppChats = () => {
                         : conversation
                 )
             );
+
         } catch (err) {
             console.error("Mark as read error:", err);
         }
     };
 
-    // Fetch messages of selected conversation
+
+    // ==========================================
+    // FETCH CONVERSATION MESSAGES
+    // ==========================================
+
     const fetchMessages = useCallback(async (conversationId) => {
         if (!conversationId) return;
 
@@ -93,6 +300,7 @@ const WhatsAppChats = () => {
             const data = await response.json();
 
             setMessages(data.messages || []);
+
         } catch (err) {
             console.error("Message fetch error:", err);
         } finally {
@@ -100,17 +308,28 @@ const WhatsAppChats = () => {
         }
     }, []);
 
-    // Select conversation
+
+    // ==========================================
+    // SELECT CONVERSATION
+    // ==========================================
+
     const handleSelectConversation = async (conversation) => {
         setSelectedConversation(conversation);
         setMessages([]);
+        setSelectedFile(null);
+        setMessageInput("");
+        setSendError("");
         setLoadingMessages(true);
 
         await markAsRead(conversation.id);
         await fetchMessages(conversation.id);
     };
 
-    // Initial fetch and automatic refresh
+
+    // ==========================================
+    // INITIAL FETCH AND AUTO REFRESH
+    // ==========================================
+
     useEffect(() => {
         fetchConversations();
 
@@ -121,7 +340,11 @@ const WhatsAppChats = () => {
         return () => clearInterval(interval);
     }, [fetchConversations]);
 
-    // Refresh selected conversation messages
+
+    // ==========================================
+    // REFRESH SELECTED MESSAGES
+    // ==========================================
+
     useEffect(() => {
         if (!selectedConversation?.id) return;
 
@@ -132,15 +355,22 @@ const WhatsAppChats = () => {
         return () => clearInterval(interval);
     }, [selectedConversation?.id, fetchMessages]);
 
-    const [messageInput, setMessageInput] = useState("");
-    const [sendingMessage, setSendingMessage] = useState(false);
-    const [sendError, setSendError] = useState("");
-    // New Chat states
-    const [showNewChatModal, setShowNewChatModal] = useState(false);
-    const [newChatPhone, setNewChatPhone] = useState("");
-    const [newChatName, setNewChatName] = useState("");
-    const [creatingChat, setCreatingChat] = useState(false);
-    const [newChatError, setNewChatError] = useState("");
+
+    // ==========================================
+    // CLEANUP LONG PRESS TIMER
+    // ==========================================
+
+    useEffect(() => {
+        return () => {
+            clearTimeout(longPressTimer.current);
+        };
+    }, []);
+
+
+    // ==========================================
+    // SEND TEXT MESSAGE
+    // ==========================================
+
     const handleSendMessage = async () => {
         const message = messageInput.trim();
 
@@ -168,10 +398,8 @@ const WhatsAppChats = () => {
                 );
             }
 
-            // Clear input after successful sending.
             setMessageInput("");
 
-            // Immediately display the sent message.
             if (data.sentMessage) {
                 setMessages(previous => [
                     ...previous,
@@ -179,10 +407,7 @@ const WhatsAppChats = () => {
                 ]);
             }
 
-            // Refresh conversation list.
             await fetchConversations();
-
-            // Refresh messages to get the latest database records.
             await fetchMessages(selectedConversation.id);
 
         } catch (error) {
@@ -192,8 +417,118 @@ const WhatsAppChats = () => {
         }
     };
 
+
     // ==========================================
-    // CREATE NEW WHATSAPP CONVERSATION
+    // SELECT MEDIA FILE
+    // ==========================================
+
+    const handleFileSelect = (event) => {
+        const file = event.target.files?.[0];
+
+        if (!file) return;
+
+        const allowedTypes = [
+            "image/jpeg",
+            "image/png",
+            "video/mp4",
+            "video/3gpp",
+            "application/pdf"
+        ];
+
+        if (!allowedTypes.includes(file.type)) {
+            setSendError(
+                "Only JPG, PNG, MP4, 3GP and PDF files are supported."
+            );
+
+            event.target.value = "";
+            return;
+        }
+
+        if (file.size > 16 * 1024 * 1024) {
+            setSendError("File size cannot exceed 16 MB.");
+
+            event.target.value = "";
+            return;
+        }
+
+        setSendError("");
+        setSelectedFile(file);
+    };
+
+
+    // ==========================================
+    // SEND MEDIA MESSAGE
+    // ==========================================
+
+    const handleSendMedia = async () => {
+
+        if (
+            !selectedFile ||
+            !selectedConversation ||
+            sendingMedia
+        ) {
+            return;
+        }
+
+        setSendingMedia(true);
+        setSendError("");
+
+        try {
+
+            const formData = new FormData();
+
+            formData.append("media", selectedFile);
+
+            formData.append(
+                "caption",
+                messageInput.trim()
+            );
+
+            const response = await apiFetch(
+                `/whatsapp/conversations/${selectedConversation.id}/media`,
+                {
+                    method: "POST",
+                    body: formData
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    data.message || "Failed to send media."
+                );
+            }
+
+            setSelectedFile(null);
+            setMessageInput("");
+
+            if (fileInputRef.current) {
+                fileInputRef.current.value = "";
+            }
+
+            if (data.sentMessage) {
+                setMessages(previous => [
+                    ...previous,
+                    data.sentMessage
+                ]);
+            }
+
+            await fetchConversations();
+            await fetchMessages(selectedConversation.id);
+
+        } catch (error) {
+            setSendError(
+                error.message || "Unable to send media."
+            );
+        } finally {
+            setSendingMedia(false);
+        }
+    };
+
+
+    // ==========================================
+    // CREATE NEW CONVERSATION
     // ==========================================
 
     const handleCreateConversation = async (event) => {
@@ -211,12 +546,12 @@ const WhatsAppChats = () => {
             const response = await apiFetch("/whatsapp/conversations", {
                 method: "POST",
                 headers: {
-                    "Content-Type": "application/json",
+                    "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
                     phone: newChatPhone.trim(),
-                    customer_name: newChatName.trim(),
-                }),
+                    customer_name: newChatName.trim()
+                })
             });
 
             const data = await response.json();
@@ -228,24 +563,24 @@ const WhatsAppChats = () => {
             }
 
             if (!data.conversation) {
-                throw new Error("Conversation was not returned by the server.");
+                throw new Error(
+                    "Conversation was not returned by the server."
+                );
             }
 
             const conversation = data.conversation;
 
-            // Close modal and clear form.
             setShowNewChatModal(false);
             setNewChatPhone("");
             setNewChatName("");
             setNewChatError("");
 
-            // Open the newly created conversation.
             setSelectedConversation(conversation);
             setMessages([]);
             setLoadingMessages(true);
 
-            // Refresh sidebar and fetch messages.
             await fetchConversations();
+            await markAsRead(conversation.id);
             await fetchMessages(conversation.id);
 
         } catch (error) {
@@ -257,12 +592,31 @@ const WhatsAppChats = () => {
         }
     };
 
+
+    // ==========================================
+    // MESSAGE KEYBOARD
+    // ==========================================
+
     const handleMessageKeyDown = (event) => {
-        if (event.key === "Enter" && !event.shiftKey) {
+        if (
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            !selectedFile
+        ) {
             event.preventDefault();
             handleSendMessage();
         }
+
+        if (
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            selectedFile
+        ) {
+            event.preventDefault();
+            handleSendMedia();
+        }
     };
+
 
     // ==========================================
     // DELETE CONVERSATION
@@ -295,13 +649,12 @@ const WhatsAppChats = () => {
                 );
             }
 
-            // Clear selected chat if it was deleted.
             if (selectedConversation?.id === conversation.id) {
                 setSelectedConversation(null);
                 setMessages([]);
+                setSelectedFile(null);
             }
 
-            // Refresh conversation list.
             await fetchConversations();
 
         } catch (error) {
@@ -309,11 +662,10 @@ const WhatsAppChats = () => {
         }
     };
 
-    // Long press delete controls
-    const [activeDeleteConversation, setActiveDeleteConversation] = useState(null);
 
-    const longPressTimer = useRef(null);
-    const longPressTriggered = useRef(false);
+    // ==========================================
+    // LONG PRESS DELETE
+    // ==========================================
 
     const startLongPress = (conversationId) => {
         longPressTriggered.current = false;
@@ -338,16 +690,18 @@ const WhatsAppChats = () => {
 
         setActiveDeleteConversation(null);
         handleSelectConversation(conversation);
-        useEffect(() => {
-            return () => {
-                clearTimeout(longPressTimer.current);
-            };
-        }, []);
     };
+
+
+    // ==========================================
+    // RENDER
+    // ==========================================
+
     return (
         <div className="whatsapp-chats-page">
 
             {/* HEADER */}
+
             <div className="whatsapp-chats-header">
                 <div>
                     <h2>WhatsApp Chats</h2>
@@ -358,9 +712,9 @@ const WhatsAppChats = () => {
                     {conversations.length} Conversations
                 </div>
             </div>
-            {/* ==========================================
-    NEW CHAT MODAL
-========================================== */}
+
+
+            {/* NEW CHAT MODAL */}
 
             {showNewChatModal && (
                 <div
@@ -374,7 +728,6 @@ const WhatsAppChats = () => {
                         }
                     }}
                 >
-
                     <div className="whatsapp-new-chat-modal">
 
                         <h3>Start New Chat</h3>
@@ -452,20 +805,25 @@ const WhatsAppChats = () => {
                             </div>
 
                         </form>
-
                     </div>
-
                 </div>
             )}
+
+
             {error && (
                 <div className="whatsapp-chat-error">
                     {error}
                 </div>
             )}
 
+
+            {/* MAIN CHAT CONTAINER */}
+
             <div className="whatsapp-chat-container">
 
+
                 {/* LEFT SIDEBAR */}
+
                 <div className="whatsapp-conversations">
 
                     <div className="whatsapp-conversations-heading">
@@ -487,6 +845,7 @@ const WhatsAppChats = () => {
 
                     </div>
 
+
                     {loadingConversations ? (
                         <div className="whatsapp-chat-empty">
                             Loading conversations...
@@ -497,11 +856,12 @@ const WhatsAppChats = () => {
                         </div>
                     ) : (
                         conversations.map((conversation) => (
+
                             <div
                                 key={conversation.id}
                                 className={`whatsapp-conversation-item ${selectedConversation?.id === conversation.id
-                                    ? "active"
-                                    : ""
+                                        ? "active"
+                                        : ""
                                     } ${activeDeleteConversation === conversation.id
                                         ? "show-delete"
                                         : ""
@@ -521,18 +881,19 @@ const WhatsAppChats = () => {
                                     handleConversationClick(conversation)
                                 }
                             >
+
                                 <div className="whatsapp-avatar">
-                                    {(conversation.customer_name ||
+                                    {(
+                                        conversation.customer_name ||
                                         conversation.whatsapp_phone ||
-                                        "?")
-                                        .charAt(0)
-                                        .toUpperCase()}
+                                        "?"
+                                    ).charAt(0).toUpperCase()}
                                 </div>
 
                                 <div className="whatsapp-conversation-info">
 
-                                    {/* CUSTOMER NAME */}
                                     <div className="whatsapp-conversation-bottom">
+
                                         <strong className="whatsapp-customer-name">
                                             {conversation.customer_name ||
                                                 conversation.whatsapp_phone}
@@ -543,22 +904,22 @@ const WhatsAppChats = () => {
                                                 {conversation.unread_count}
                                             </span>
                                         )}
+
                                     </div>
 
-                                    {/* LAST MESSAGE */}
                                     <p className="whatsapp-last-message">
                                         {conversation.last_message || "No messages"}
                                     </p>
 
-                                    {/* MOBILE NUMBER */}
                                     <small>
                                         {conversation.whatsapp_phone}
                                     </small>
 
                                 </div>
 
-                                {/* DELETE BUTTON - VISIBLE AFTER LONG PRESS */}
+
                                 <div className="whatsapp-conversation-actions">
+
                                     <button
                                         type="button"
                                         className="whatsapp-delete-chat-btn"
@@ -570,26 +931,35 @@ const WhatsAppChats = () => {
                                         onClick={async (event) => {
                                             event.stopPropagation();
 
-                                            await handleDeleteConversation(event, conversation);
+                                            await handleDeleteConversation(
+                                                event,
+                                                conversation
+                                            );
 
                                             setActiveDeleteConversation(null);
                                         }}
                                     >
                                         🗑
                                     </button>
+
                                 </div>
 
                             </div>
+
                         ))
                     )}
 
                 </div>
 
+
                 {/* RIGHT CHAT WINDOW */}
+
                 <div className="whatsapp-chat-window">
 
                     {!selectedConversation ? (
+
                         <div className="whatsapp-chat-welcome">
+
                             <div className="whatsapp-welcome-icon">
                                 💬
                             </div>
@@ -599,16 +969,22 @@ const WhatsAppChats = () => {
                             <p>
                                 Select a conversation to view messages.
                             </p>
+
                         </div>
+
                     ) : (
+
                         <>
+
                             {/* CHAT HEADER */}
+
                             <div className="whatsapp-chat-header">
+
                                 <div className="whatsapp-avatar">
-                                    {(selectedConversation.customer_name ||
-                                        selectedConversation.whatsapp_phone)
-                                        .charAt(0)
-                                        .toUpperCase()}
+                                    {(
+                                        selectedConversation.customer_name ||
+                                        selectedConversation.whatsapp_phone
+                                    ).charAt(0).toUpperCase()}
                                 </div>
 
                                 <div>
@@ -621,44 +997,82 @@ const WhatsAppChats = () => {
                                         {selectedConversation.whatsapp_phone}
                                     </p>
                                 </div>
+
                             </div>
 
+
                             {/* MESSAGES */}
+
                             <div className="whatsapp-messages">
 
                                 {loadingMessages ? (
+
                                     <div className="whatsapp-chat-empty">
                                         Loading messages...
                                     </div>
+
                                 ) : messages.length === 0 ? (
+
                                     <div className="whatsapp-chat-empty">
                                         No messages in this conversation.
                                     </div>
-                                ) : (
-                                    messages.map((message) => (
-                                        <div
-                                            key={message.id}
-                                            className={`whatsapp-message-row ${message.direction === "OUTBOUND"
-                                                ? "outgoing"
-                                                : "incoming"
-                                                }`}
-                                        >
-                                            <div className="whatsapp-message-bubble">
-                                                <p>
-                                                    {message.message_text ||
-                                                        `[${message.message_type}]`}
-                                                </p>
 
-                                                <span>
-                                                    {formatTime(message.timestamp)}
-                                                </span>
+                                ) : (
+
+                                    messages.map((message) => {
+
+                                        const hasMedia = Boolean(message.media_id);
+
+                                        return (
+
+                                            <div
+                                                key={message.id}
+                                                className={`whatsapp-message-row ${message.direction === "OUTBOUND"
+                                                        ? "outgoing"
+                                                        : "incoming"
+                                                    }`}
+                                            >
+
+                                                <div className="whatsapp-message-bubble">
+
+                                                    {hasMedia && (
+                                                        <WhatsAppMedia
+                                                            message={message}
+                                                        />
+                                                    )}
+
+                                                    {hasMedia ? (
+                                                        message.media_caption && (
+                                                            <p>
+                                                                {message.media_caption}
+                                                            </p>
+                                                        )
+                                                    ) : (
+                                                        <p>
+                                                            {message.message_text ||
+                                                                `[${message.message_type}]`}
+                                                        </p>
+                                                    )}
+
+                                                    <span>
+                                                        {formatTime(message.timestamp)}
+                                                    </span>
+
+                                                </div>
+
                                             </div>
-                                        </div>
-                                    ))
+
+                                        );
+
+                                    })
+
                                 )}
+
                             </div>
 
-                            {/* INPUT PLACEHOLDER */}
+
+                            {/* INPUT AREA */}
+
                             <div className="whatsapp-chat-input-area">
 
                                 {sendError && (
@@ -667,40 +1081,134 @@ const WhatsAppChats = () => {
                                     </div>
                                 )}
 
+
+                                {/* SELECTED FILE PREVIEW */}
+
+                                {selectedFile && (
+
+                                    <div className="whatsapp-selected-file">
+
+                                        <div>
+                                            <strong>
+                                                📎 {selectedFile.name}
+                                            </strong>
+
+                                            <small>
+                                                {(selectedFile.size / (1024 * 1024)).toFixed(2)}
+                                                {" MB"}
+                                            </small>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setSelectedFile(null);
+
+                                                if (fileInputRef.current) {
+                                                    fileInputRef.current.value = "";
+                                                }
+                                            }}
+                                            disabled={sendingMedia}
+                                        >
+                                            ✕
+                                        </button>
+
+                                    </div>
+
+                                )}
+
+
                                 <div className="whatsapp-chat-input-row">
 
-                                    <textarea
-                                        value={messageInput}
-                                        onChange={(e) => setMessageInput(e.target.value)}
-                                        onKeyDown={handleMessageKeyDown}
-                                        placeholder="Type a message..."
-                                        rows={1}
-                                        maxLength={4096}
-                                        disabled={sendingMessage}
-                                    />
+
+                                    {/* ATTACHMENT BUTTON */}
 
                                     <button
                                         type="button"
-                                        onClick={handleSendMessage}
+                                        className="whatsapp-attach-btn"
+                                        title="Attach image, video or PDF"
+                                        onClick={() =>
+                                            fileInputRef.current?.click()
+                                        }
+                                        disabled={sendingMedia || sendingMessage}
+                                    >
+                                        📎
+                                    </button>
+
+
+                                    <input
+                                        ref={fileInputRef}
+                                        type="file"
+                                        accept="image/jpeg,image/png,video/mp4,video/3gpp,application/pdf"
+                                        hidden
+                                        onChange={handleFileSelect}
+                                    />
+
+
+                                    <textarea
+                                        value={messageInput}
+                                        onChange={(e) =>
+                                            setMessageInput(e.target.value)
+                                        }
+                                        onKeyDown={handleMessageKeyDown}
+                                        placeholder={
+                                            selectedFile
+                                                ? "Add a caption..."
+                                                : "Type a message..."
+                                        }
+                                        rows={1}
+                                        maxLength={selectedFile ? 1024 : 4096}
                                         disabled={
-                                            !messageInput.trim() ||
-                                            sendingMessage
+                                            sendingMessage ||
+                                            sendingMedia
+                                        }
+                                    />
+
+
+                                    <button
+                                        type="button"
+                                        onClick={
+                                            selectedFile
+                                                ? handleSendMedia
+                                                : handleSendMessage
+                                        }
+                                        disabled={
+                                            sendingMessage ||
+                                            sendingMedia ||
+                                            (
+                                                selectedFile
+                                                    ? false
+                                                    : !messageInput.trim()
+                                            )
                                         }
                                     >
-                                        {sendingMessage ? "Sending..." : "Send"}
+                                        {sendingMedia
+                                            ? "Uploading..."
+                                            : sendingMessage
+                                                ? "Sending..."
+                                                : selectedFile
+                                                    ? "Send File"
+                                                    : "Send"}
                                     </button>
 
                                 </div>
 
                                 <small>
+                                    📎 JPG, PNG, MP4, 3GP and PDF · Maximum 16 MB
+                                    <br />
                                     Enter to send · Shift + Enter for a new line
                                 </small>
 
                             </div>
+
                         </>
+
                     )}
+
                 </div>
+
             </div>
+
         </div>
     );
 };

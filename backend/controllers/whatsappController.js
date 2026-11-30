@@ -1,23 +1,25 @@
 const pool = require("../config/db");
+
 const {
     sendDueReminder,
     sendBillPdf
 } = require("../services/whatsappService");
 
+const {
+    normalizeWhatsAppPhone,
+    saveOutboundMessage
+} = require("../utils/whatsappMessageHelper");
+
+// ==========================================
+// COMMON HELPERS
+// ==========================================
 
 const normalizeIndianMobile = (value) => {
-    const digits = String(value || "").replace(/\D/g, "");
-
-    const mobile =
-        digits.length === 12 && digits.startsWith("91")
-            ? digits.slice(2)
-            : digits;
-
-    if (!/^[6-9]\d{9}$/.test(mobile)) {
+    try {
+        return normalizeWhatsAppPhone(value);
+    } catch {
         return null;
     }
-
-    return `91${mobile}`;
 };
 
 // Format bill date as DD/MM/YYYY.
@@ -32,8 +34,6 @@ const formatBillDate = (value) => {
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
 };
 
-
-// Extract item names from bill JSON.
 // Extract item names from bill JSON.
 const extractItemNames = (items) => {
     try {
@@ -56,6 +56,11 @@ const extractItemNames = (items) => {
         return "";
     }
 };
+
+// ==========================================
+// SEND WHATSAPP DUE REMINDER
+// ==========================================
+
 const sendWhatsAppDueReminder = async (req, res) => {
     try {
         const {
@@ -63,25 +68,18 @@ const sendWhatsAppDueReminder = async (req, res) => {
             recipientPhone
         } = req.body;
 
-        const normalizedCustomerPhone =
-            normalizeIndianMobile(customerPhone);
-
         const normalizedRecipientPhone =
             normalizeIndianMobile(recipientPhone);
+
         console.log("Customer Phone from frontend:", customerPhone);
         console.log("Recipient Phone from frontend:", recipientPhone);
 
-        console.log(
-            "Normalized Customer Phone:",
-            normalizeIndianMobile(customerPhone)
-        );
-
-        console.log(
-            "Normalized Recipient Phone:",
-            normalizeIndianMobile(recipientPhone)
-        );
-
-
+        if (!customerPhone) {
+            return res.status(400).json({
+                success: false,
+                message: "Customer mobile number is required."
+            });
+        }
 
         if (!normalizedRecipientPhone) {
             return res.status(400).json({
@@ -90,22 +88,23 @@ const sendWhatsAppDueReminder = async (req, res) => {
             });
         }
 
-        // Fetch ALL customer bills.
+        // Fetch all customer bills.
         const [bills] = await pool.execute(
             `SELECT
-        id,
-        bill_number,
-        bill_date,
-        customer_name,
-        items,
-        grand_total,
-        paid_amount,
-        due_amount
-     FROM sh_bills
-     WHERE customer_phone = ?
-     ORDER BY bill_date ASC, id ASC`,
+                id,
+                bill_number,
+                bill_date,
+                customer_name,
+                items,
+                grand_total,
+                paid_amount,
+                due_amount
+             FROM sh_bills
+             WHERE customer_phone = ?
+             ORDER BY bill_date ASC, id ASC`,
             [customerPhone]
         );
+
         if (bills.length === 0) {
             return res.status(404).json({
                 success: false,
@@ -113,7 +112,7 @@ const sendWhatsAppDueReminder = async (req, res) => {
             });
         }
 
-        // Calculate using integer paise to avoid floating-point errors.
+        // Calculate using integer paise.
         const toPaise = value =>
             Math.round(Number(value || 0) * 100);
 
@@ -149,7 +148,6 @@ const sendWhatsAppDueReminder = async (req, res) => {
 
         const customerName = bills[0].customer_name;
 
-        // Extract details from all pending bills.
         const billNumbers = pendingBills
             .map(bill => bill.bill_number)
             .join(", ");
@@ -162,6 +160,7 @@ const sendWhatsAppDueReminder = async (req, res) => {
             .map(bill => extractItemNames(bill.items))
             .filter(Boolean)
             .join(", ");
+
         // Send reminder through WhatsApp Cloud API.
         const result = await sendDueReminder({
             recipientPhone: normalizedRecipientPhone,
@@ -173,9 +172,32 @@ const sendWhatsAppDueReminder = async (req, res) => {
             totalPaid,
             totalDue
         });
+
+        // Save successfully sent reminder in chat history.
+        const messageText =
+            `Due Reminder\n` +
+            `Customer: ${customerName || "Customer"}\n` +
+            `Pending Bills: ${billNumbers}\n` +
+            `Total Purchase: ₹${totalPurchase.toFixed(2)}\n` +
+            `Total Paid: ₹${totalPaid.toFixed(2)}\n` +
+            `Total Due: ₹${totalDue.toFixed(2)}`;
+
+        await saveOutboundMessage({
+            phone: normalizedRecipientPhone,
+            customerName,
+            whatsappMessageId: result.messageId,
+            messageType: "TEMPLATE",
+            messageText,
+            mediaId: result.mediaId,
+            mediaMimeType: "image/png",
+            mediaFilename: "Pranali-Jewellers-UPI-QR.png",
+            mediaCaption: "UPI QR Code for pending payment",
+            messageStatus: "SENT"
+        });
+
         return res.status(200).json({
             success: true,
-            message: "WhatsApp reminder accepted by Meta.",
+            message: "WhatsApp reminder sent and saved in chat history.",
             messageId: result.messageId,
             totalDue
         });
@@ -183,7 +205,7 @@ const sendWhatsAppDueReminder = async (req, res) => {
     } catch (error) {
         console.error(
             "WhatsApp Due Reminder Error:",
-            error.message
+            error
         );
 
         return res.status(500).json({
@@ -193,182 +215,173 @@ const sendWhatsAppDueReminder = async (req, res) => {
         });
     }
 };
+
+// ==========================================
+// SEND WHATSAPP BILL PDF
+// ==========================================
+
 const sendWhatsAppBillPdf = async (req, res) => {
-
     try {
-
         const {
             billId,
             recipientPhone
         } = req.body;
 
-
         // Validate bill ID.
-        if (!billId || !Number.isInteger(Number(billId)) || Number(billId) <= 0) {
-
+        if (
+            !billId ||
+            !Number.isInteger(Number(billId)) ||
+            Number(billId) <= 0
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid bill ID."
             });
-
         }
-
 
         // Validate recipient mobile.
         const normalizedRecipientPhone =
             normalizeIndianMobile(recipientPhone);
 
         if (!normalizedRecipientPhone) {
-
             return res.status(400).json({
                 success: false,
                 message: "Invalid recipient mobile number."
             });
-
         }
-
 
         // Validate uploaded PDF.
         if (!req.file) {
-
             return res.status(400).json({
                 success: false,
                 message: "Bill PDF is required."
             });
-
         }
 
-
         if (req.file.mimetype !== "application/pdf") {
-
             return res.status(400).json({
                 success: false,
                 message: "Only PDF files are allowed."
             });
-
         }
 
-
-        // Verify actual PDF file signature.
+        // Verify actual PDF signature.
         if (
             req.file.buffer.length < 5 ||
             req.file.buffer.subarray(0, 5).toString() !== "%PDF-"
         ) {
-
             return res.status(400).json({
                 success: false,
                 message: "Invalid PDF file."
             });
-
         }
 
-
-        // Fetch actual bill details from database.
+        // Fetch actual bill details.
         const [bills] = await pool.execute(
             `SELECT
-    id,
-    bill_number,
-    bill_date,
-    customer_name,
-    grand_total,
-    paid_amount,
-    due_amount
- FROM sh_bills
- WHERE id = ?
- LIMIT 1`,
+                id,
+                bill_number,
+                bill_date,
+                customer_name,
+                grand_total,
+                paid_amount,
+                due_amount
+             FROM sh_bills
+             WHERE id = ?
+             LIMIT 1`,
             [Number(billId)]
         );
 
-
         if (bills.length === 0) {
-
             return res.status(404).json({
                 success: false,
                 message: "Bill not found."
             });
-
         }
-
 
         const bill = bills[0];
 
-
         // Format date as DD/MM/YYYY.
         const billDate = (() => {
-
             if (typeof bill.bill_date === "string") {
-
                 const datePart = bill.bill_date.slice(0, 10);
                 const parts = datePart.split("-");
 
                 if (parts.length === 3) {
                     return `${parts[2]}/${parts[1]}/${parts[0]}`;
                 }
-
             }
 
-            return new Date(bill.bill_date).toLocaleDateString("en-GB", {
-                timeZone: "Asia/Kolkata"
-            });
-
+            return new Date(bill.bill_date).toLocaleDateString(
+                "en-GB",
+                {
+                    timeZone: "Asia/Kolkata"
+                }
+            );
         })();
-
 
         // Send PDF through WhatsApp.
         const result = await sendBillPdf({
-
             recipientPhone: normalizedRecipientPhone,
-
             pdfBuffer: req.file.buffer,
-
             customerName: bill.customer_name,
-
             billNumber: bill.bill_number,
-
             billDate,
-
             grandTotal: bill.grand_total,
-
             paidAmount: bill.paid_amount,
-
             dueAmount: bill.due_amount
+        });
 
+        const filename =
+            `Pranali-Jewellers-${bill.bill_number}.pdf`;
+
+        // Save PDF message in chat history.
+        const messageText =
+            `Bill PDF\n` +
+            `Bill Number: ${bill.bill_number}\n` +
+            `Customer: ${bill.customer_name || "Customer"}\n` +
+            `Date: ${billDate}\n` +
+            `Total: ₹${Number(bill.grand_total || 0).toFixed(2)}\n` +
+            `Paid: ₹${Number(bill.paid_amount || 0).toFixed(2)}\n` +
+            `Due: ₹${Number(bill.due_amount || 0).toFixed(2)}`;
+
+        await saveOutboundMessage({
+            phone: normalizedRecipientPhone,
+            customerName: bill.customer_name,
+            whatsappMessageId: result.messageId,
+            messageType: "DOCUMENT",
+            messageText,
+            mediaId: result.mediaId,
+            mediaMimeType: "application/pdf",
+            mediaFilename: filename,
+            mediaCaption: `Bill ${bill.bill_number}`,
+            messageStatus: "SENT"
         });
 
         return res.status(200).json({
-
             success: true,
-
-            message: "Bill PDF sent successfully through WhatsApp.",
-
+            message: "Bill PDF sent and saved in WhatsApp chat history.",
             messageId: result.messageId,
-
             billNumber: bill.bill_number
-
         });
-
 
     } catch (error) {
-
         console.error(
             "WhatsApp Bill PDF Error:",
-            error.message
+            error
         );
 
-
         return res.status(500).json({
-
             success: false,
-
             message: error.message ||
                 "Failed to send bill PDF through WhatsApp."
-
         });
-
     }
-
 };
 
+// ==========================================
+// EXPORTS
+// ==========================================
 
 module.exports = {
     sendWhatsAppDueReminder,

@@ -896,8 +896,7 @@
     border-radius: 6px;
 }
 
-.whatsapp-conversation-item.show-delete
-.whatsapp-delete-chat-btn {
+.whatsapp-conversation-item.show-delete .whatsapp-delete-chat-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -930,4 +929,284 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* ==========================================
+   WHATSAPP MEDIA SUPPORT
+========================================== */
+
+/* Media loading and error states */
+
+.whatsapp-media-loading,
+.whatsapp-media-error {
+    padding: 12px;
+    font-size: 12px;
+    border-radius: 8px;
+    margin-bottom: 5px;
+}
+
+.whatsapp-media-loading {
+    color: #777;
+    background: #f5f5f5;
+}
+
+.whatsapp-media-error {
+    color: #c62828;
+    background: #fff0f0;
+}
+
+
+/* ==========================================
+   IMAGE MESSAGES
+========================================== */
+
+.whatsapp-image-link {
+    display: block;
+    max-width: 100%;
+    text-decoration: none;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.whatsapp-chat-image {
+    display: block;
+    width: 100%;
+    max-width: 280px;
+    max-height: 320px;
+    object-fit: contain;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.whatsapp-chat-image:hover {
+    opacity: 0.95;
+}
+
+
+/* ==========================================
+   VIDEO MESSAGES
+========================================== */
+
+.whatsapp-chat-video {
+    display: block;
+    width: 100%;
+    max-width: 300px;
+    max-height: 320px;
+    border-radius: 8px;
+    background: #000;
+}
+
+
+/* ==========================================
+   DOCUMENT / PDF MESSAGES
+========================================== */
+
+.whatsapp-chat-document {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 190px;
+    max-width: 280px;
+    padding: 12px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.65);
+    text-decoration: none;
+    color: #252525;
+    box-sizing: border-box;
+}
+
+.whatsapp-document-icon {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: #fff0f0;
+    color: #d32f2f;
+    font-size: 22px;
+}
+
+.whatsapp-document-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.whatsapp-document-info strong {
+    display: block;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    color: #333;
+}
+
+.whatsapp-document-info small {
+    display: block;
+    margin-top: 4px;
+    font-size: 10px;
+    color: #888;
+}
+
+.whatsapp-document-open {
+    flex-shrink: 0;
+    color: #16834b;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+
+/* ==========================================
+   MEDIA CAPTION
+========================================== */
+
+.whatsapp-media-caption {
+    margin: 7px 0 0 !important;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+
+/* ==========================================
+   ATTACHMENT BUTTON
+========================================== */
+
+.whatsapp-attach-btn {
+    width: 42px;
+    min-width: 42px;
+    height: 42px;
+    padding: 0 !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #ddd !important;
+    border-radius: 8px !important;
+    background: #f7f7f7 !important;
+    color: #16834b !important;
+    font-size: 21px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.whatsapp-attach-btn:hover {
+    background: #eaf7ef !important;
+    border-color: #20a45a !important;
+}
+
+.whatsapp-attach-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+
+/* ==========================================
+   SELECTED FILE DISPLAY
+========================================== */
+
+.whatsapp-selected-file {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    margin-bottom: 9px;
+    border: 1px solid #dceee2;
+    border-radius: 8px;
+    background: #f2faf5;
+    font-size: 12px;
+    color: #333;
+}
+
+.whatsapp-selected-file span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.whatsapp-selected-file button {
+    border: none;
+    background: transparent;
+    color: #d32f2f;
+    font-size: 17px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+
+/* ==========================================
+   MEDIA RESPONSIVE STYLES
+========================================== */
+
+@media (max-width: 768px) {
+
+    .whatsapp-chat-image {
+        max-width: 210px;
+        max-height: 250px;
+    }
+
+    .whatsapp-chat-video {
+        max-width: 220px;
+        max-height: 250px;
+    }
+
+    .whatsapp-chat-document {
+        min-width: 150px;
+        max-width: 220px;
+        padding: 9px;
+        gap: 8px;
+    }
+
+    .whatsapp-document-icon {
+        width: 35px;
+        height: 35px;
+        min-width: 35px;
+        font-size: 19px;
+    }
+
+    .whatsapp-attach-btn {
+        width: 38px;
+        min-width: 38px;
+        height: 42px;
+        font-size: 19px;
+    }
+
+    .whatsapp-selected-file {
+        font-size: 11px;
+    }
+}
+
+
+@media (max-width: 480px) {
+
+    .whatsapp-chat-image {
+        max-width: 175px;
+        max-height: 210px;
+    }
+
+    .whatsapp-chat-video {
+        max-width: 180px;
+        max-height: 210px;
+    }
+
+    .whatsapp-chat-document {
+        min-width: 130px;
+        max-width: 190px;
+        padding: 8px;
+    }
+
+    .whatsapp-document-info strong {
+        font-size: 10px;
+    }
+
+    .whatsapp-document-open {
+        font-size: 10px;
+    }
+
+    .whatsapp-attach-btn {
+        width: 35px;
+        min-width: 35px;
+        font-size: 17px;
+    }
+
 }

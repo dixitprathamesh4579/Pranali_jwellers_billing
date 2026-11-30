@@ -1,7 +1,44 @@
 const pool = require("../config/db");
+
 const {
-    sendTextMessage
+    sendTextMessage,
+    uploadWhatsAppChatMedia,
+    sendWhatsAppMediaMessage,
+    downloadWhatsAppMedia
 } = require("../services/whatsappService");
+
+const path = require("path");
+
+// ==========================================
+// MEDIA HELPERS
+// ==========================================
+
+const getMediaType = (mimeType) => {
+    const mime = String(mimeType || "").toLowerCase();
+
+    if (mime.startsWith("image/")) return "IMAGE";
+    if (mime.startsWith("video/")) return "VIDEO";
+    if (mime === "application/pdf") return "DOCUMENT";
+
+    return null;
+};
+
+const cleanFilename = (filename) => {
+    return path.basename(String(filename || "file"))
+        .replace(/[^a-zA-Z0-9._-]/g, "_")
+        .slice(0, 200);
+};
+
+const getRecipientPhone = (phone) => {
+    const recipientPhone = String(phone || "").replace(/\D/g, "");
+
+    if (!/^91[6-9]\d{9}$/.test(recipientPhone)) {
+        throw new Error("Invalid WhatsApp recipient number.");
+    }
+
+    return recipientPhone;
+};
+
 
 // ==========================================
 // GET ALL WHATSAPP CONVERSATIONS
@@ -50,10 +87,7 @@ const getConversationMessages = async (req, res) => {
     try {
         const conversationId = Number(req.params.id);
 
-        if (
-            !Number.isSafeInteger(conversationId) ||
-            conversationId <= 0
-        ) {
+        if (!Number.isSafeInteger(conversationId) || conversationId <= 0) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid conversation ID."
@@ -68,14 +102,13 @@ const getConversationMessages = async (req, res) => {
             [conversationId]
         );
 
-        if (conversations.length === 0) {
+        if (!conversations.length) {
             return res.status(404).json({
                 success: false,
                 message: "Conversation not found."
             });
         }
 
-        // Fetch the latest 100 messages.
         const [messages] = await pool.execute(
             `SELECT
                 id,
@@ -85,7 +118,12 @@ const getConversationMessages = async (req, res) => {
                 message_type,
                 message_text,
                 message_status,
-                \`timestamp\`
+                \`timestamp\`,
+                media_url,
+                media_id,
+                media_mime_type,
+                media_filename,
+                media_caption
              FROM whatsapp_messages
              WHERE conversation_id = ?
              ORDER BY \`timestamp\` DESC, id DESC
@@ -93,8 +131,17 @@ const getConversationMessages = async (req, res) => {
             [conversationId]
         );
 
-        // Return messages in chronological order.
         messages.reverse();
+
+        // Construct authenticated media endpoint for each media message.
+        messages.forEach((message) => {
+            if (message.media_id) {
+                message.media_endpoint =
+                    `/api/whatsapp/media/${message.id}`;
+            } else {
+                message.media_endpoint = null;
+            }
+        });
 
         return res.status(200).json({
             success: true,
@@ -114,6 +161,94 @@ const getConversationMessages = async (req, res) => {
 
 
 // ==========================================
+// GET WHATSAPP MEDIA
+// ==========================================
+
+const getWhatsAppMedia = async (req, res) => {
+    try {
+        const messageId = Number(req.params.messageId);
+
+        if (!Number.isSafeInteger(messageId) || messageId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid message ID."
+            });
+        }
+
+        const [rows] = await pool.execute(
+            `SELECT
+                id,
+                media_id,
+                media_mime_type,
+                media_filename
+             FROM whatsapp_messages
+             WHERE id = ?
+             LIMIT 1`,
+            [messageId]
+        );
+
+        if (!rows.length) {
+            return res.status(404).json({
+                success: false,
+                message: "Message not found."
+            });
+        }
+
+        const media = rows[0];
+
+        if (!media.media_id) {
+            return res.status(404).json({
+                success: false,
+                message: "Media is not available for this message."
+            });
+        }
+
+        const downloaded = await downloadWhatsAppMedia(media.media_id);
+
+        const mimeType =
+            downloaded.mimeType ||
+            media.media_mime_type ||
+            "application/octet-stream";
+
+        const filename = cleanFilename(
+            downloaded.filename ||
+            media.media_filename ||
+            `whatsapp-media-${messageId}`
+        );
+
+        // Allow only expected media types to be rendered inline.
+        const safeInlineTypes = [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "video/mp4",
+            "application/pdf"
+        ];
+
+        res.setHeader("Content-Type", mimeType);
+        res.setHeader(
+            "Content-Disposition",
+            `${safeInlineTypes.includes(mimeType.toLowerCase())
+                ? "inline"
+                : "attachment"}; filename="${filename}"`
+        );
+        res.setHeader("Content-Length", downloaded.fileSize);
+        res.setHeader("Cache-Control", "private, no-store");
+
+        return res.status(200).send(downloaded.buffer);
+
+    } catch (error) {
+        console.error("Get WhatsApp media error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: error.message || "Failed to retrieve WhatsApp media."
+        });
+    }
+};
+
+
+// ==========================================
 // MARK CONVERSATION AS READ
 // ==========================================
 
@@ -121,10 +256,7 @@ const markConversationAsRead = async (req, res) => {
     try {
         const conversationId = Number(req.params.id);
 
-        if (
-            !Number.isSafeInteger(conversationId) ||
-            conversationId <= 0
-        ) {
+        if (!Number.isSafeInteger(conversationId) || conversationId <= 0) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid conversation ID."
@@ -147,7 +279,7 @@ const markConversationAsRead = async (req, res) => {
                 [conversationId]
             );
 
-            if (existing.length === 0) {
+            if (!existing.length) {
                 return res.status(404).json({
                     success: false,
                     message: "Conversation not found."
@@ -171,24 +303,18 @@ const markConversationAsRead = async (req, res) => {
 };
 
 
-// =====================================================
-// SEND WHATSAPP CHAT MESSAGE
-// =====================================================
+// ==========================================
+// SEND WHATSAPP TEXT MESSAGE
+// ==========================================
 
 const sendChatMessage = async (req, res) => {
-
     let connection;
 
     try {
-
         const conversationId = Number(req.params.id);
-
         const message = String(req.body.message || "").trim();
 
-        if (
-            !Number.isInteger(conversationId) ||
-            conversationId <= 0
-        ) {
+        if (!Number.isSafeInteger(conversationId) || conversationId <= 0) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid conversation ID."
@@ -209,7 +335,6 @@ const sendChatMessage = async (req, res) => {
             });
         }
 
-        // Find conversation.
         const [conversations] = await pool.execute(
             `SELECT id, whatsapp_phone
              FROM whatsapp_conversations
@@ -218,32 +343,23 @@ const sendChatMessage = async (req, res) => {
             [conversationId]
         );
 
-        if (conversations.length === 0) {
+        if (!conversations.length) {
             return res.status(404).json({
                 success: false,
                 message: "Conversation not found."
             });
         }
 
-        const recipientPhone =
-            String(conversations[0].whatsapp_phone).replace(/\D/g, "");
+        const recipientPhone = getRecipientPhone(
+            conversations[0].whatsapp_phone
+        );
 
-        if (!/^91[6-9]\d{9}$/.test(recipientPhone)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid WhatsApp recipient number."
-            });
-        }
-
-        // Send message through Meta.
         const whatsappMessageId = await sendTextMessage({
             recipientPhone,
             message
         });
 
-        // Save outgoing message.
         connection = await pool.getConnection();
-
         await connection.beginTransaction();
 
         const [insertResult] = await connection.execute(
@@ -258,14 +374,9 @@ const sendChatMessage = async (req, res) => {
                 \`timestamp\`
             )
             VALUES (?, ?, 'OUTBOUND', 'TEXT', ?, 'SENT', NOW())`,
-            [
-                conversationId,
-                whatsappMessageId,
-                message
-            ]
+            [conversationId, whatsappMessageId, message]
         );
 
-        // Update conversation's latest message.
         await connection.execute(
             `UPDATE whatsapp_conversations
              SET last_message = ?,
@@ -292,30 +403,185 @@ const sendChatMessage = async (req, res) => {
         });
 
     } catch (error) {
-
         if (connection) {
             await connection.rollback();
         }
 
-        console.error(
-            "WhatsApp Chat Send Error:",
-            error.message
-        );
+        console.error("WhatsApp Chat Send Error:", error);
 
         return res.status(500).json({
             success: false,
-            message: error.message ||
-                "Failed to send WhatsApp message."
+            message: error.message || "Failed to send WhatsApp message."
         });
 
     } finally {
-
         if (connection) {
             connection.release();
         }
-
     }
 };
+
+
+// ==========================================
+// SEND WHATSAPP IMAGE / VIDEO / PDF
+// ==========================================
+
+const sendChatMedia = async (req, res) => {
+    let connection;
+
+    try {
+        const conversationId = Number(req.params.id);
+
+        if (!Number.isSafeInteger(conversationId) || conversationId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid conversation ID."
+            });
+        }
+
+        if (!req.file) {
+            return res.status(400).json({
+                success: false,
+                message: "Please select a media file."
+            });
+        }
+
+        const mimeType = String(req.file.mimetype || "").toLowerCase();
+        const mediaType = getMediaType(mimeType);
+
+        if (!mediaType) {
+            return res.status(400).json({
+                success: false,
+                message: "Only images, videos and PDF documents are supported."
+            });
+        }
+
+        const filename = cleanFilename(req.file.originalname);
+        const caption = String(req.body.caption || "").trim().slice(0, 1024);
+
+        const [conversations] = await pool.execute(
+            `SELECT id, whatsapp_phone, customer_name
+             FROM whatsapp_conversations
+             WHERE id = ?
+             LIMIT 1`,
+            [conversationId]
+        );
+
+        if (!conversations.length) {
+            return res.status(404).json({
+                success: false,
+                message: "Conversation not found."
+            });
+        }
+
+        const recipientPhone = getRecipientPhone(
+            conversations[0].whatsapp_phone
+        );
+
+        // Upload media to Meta.
+        const mediaId = await uploadWhatsAppChatMedia({
+            mediaBuffer: req.file.buffer,
+            mimeType,
+            filename
+        });
+
+        // Send the uploaded media.
+        const whatsappMessageId = await sendWhatsAppMediaMessage({
+            recipientPhone,
+            mediaId,
+            mediaType: mediaType.toLowerCase(),
+            caption,
+            filename
+        });
+
+        const displayText =
+            caption ||
+            `[${mediaType} message: ${filename}]`;
+
+        // Save outgoing media message.
+        connection = await pool.getConnection();
+        await connection.beginTransaction();
+
+        const [insertResult] = await connection.execute(
+            `INSERT INTO whatsapp_messages
+            (
+                conversation_id,
+                whatsapp_message_id,
+                direction,
+                message_type,
+                message_text,
+                message_status,
+                \`timestamp\`,
+                media_id,
+                media_mime_type,
+                media_filename,
+                media_caption
+            )
+            VALUES (?, ?, 'OUTBOUND', ?, ?, 'SENT', NOW(), ?, ?, ?, ?)`,
+            [
+                conversationId,
+                whatsappMessageId,
+                mediaType,
+                displayText,
+                mediaId,
+                mimeType,
+                filename,
+                caption || null
+            ]
+        );
+
+        await connection.execute(
+            `UPDATE whatsapp_conversations
+             SET last_message = ?,
+                 last_message_at = NOW()
+             WHERE id = ?`,
+            [displayText, conversationId]
+        );
+
+        await connection.commit();
+
+        return res.status(200).json({
+            success: true,
+            message: "Media sent successfully.",
+            sentMessage: {
+                id: insertResult.insertId,
+                conversation_id: conversationId,
+                whatsapp_message_id: whatsappMessageId,
+                direction: "OUTBOUND",
+                message_type: mediaType,
+                message_text: displayText,
+                message_status: "SENT",
+                media_id: mediaId,
+                media_mime_type: mimeType,
+                media_filename: filename,
+                media_caption: caption || null,
+                media_endpoint: `/api/whatsapp/media/${insertResult.insertId}`
+            }
+        });
+
+    } catch (error) {
+        if (connection) {
+            await connection.rollback();
+        }
+
+        console.error("WhatsApp Chat Media Send Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: error.message || "Failed to send WhatsApp media."
+        });
+
+    } finally {
+        if (connection) {
+            connection.release();
+        }
+    }
+};
+
+
+// ==========================================
+// CREATE WHATSAPP CONVERSATION
+// ==========================================
 
 const createConversation = async (req, res) => {
     try {
@@ -327,7 +593,6 @@ const createConversation = async (req, res) => {
             });
         }
 
-        // Normalize Indian mobile number.
         let normalizedPhone = String(phone).replace(/\D/g, "");
 
         if (normalizedPhone.length === 10) {
@@ -340,33 +605,29 @@ const createConversation = async (req, res) => {
             });
         }
 
-      const cleanName = String(customer_name || "")
-    .trim()
-    .slice(0, 150) || null;
+        const cleanName = String(customer_name || "")
+            .trim()
+            .slice(0, 150) || null;
 
-        const [result] = await pool.query(
-            `
-            INSERT INTO whatsapp_conversations
+        await pool.query(
+            `INSERT INTO whatsapp_conversations
                 (whatsapp_phone, customer_name)
-            VALUES (?, ?)
-            ON DUPLICATE KEY UPDATE
+             VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE
                 customer_name = CASE
                     WHEN VALUES(customer_name) IS NOT NULL
                          AND VALUES(customer_name) != ''
                     THEN VALUES(customer_name)
                     ELSE customer_name
-                END
-            `,
+                END`,
             [normalizedPhone, cleanName]
         );
 
         const [rows] = await pool.query(
-            `
-            SELECT *
-            FROM whatsapp_conversations
-            WHERE whatsapp_phone = ?
-            LIMIT 1
-            `,
+            `SELECT *
+             FROM whatsapp_conversations
+             WHERE whatsapp_phone = ?
+             LIMIT 1`,
             [normalizedPhone]
         );
 
@@ -383,6 +644,8 @@ const createConversation = async (req, res) => {
         });
     }
 };
+
+
 // ==========================================
 // DELETE WHATSAPP CONVERSATION
 // ==========================================
@@ -391,10 +654,7 @@ const deleteConversation = async (req, res) => {
     try {
         const conversationId = Number(req.params.id);
 
-        if (
-            !Number.isSafeInteger(conversationId) ||
-            conversationId <= 0
-        ) {
+        if (!Number.isSafeInteger(conversationId) || conversationId <= 0) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid conversation ID."
@@ -429,11 +689,18 @@ const deleteConversation = async (req, res) => {
     }
 };
 
+
+// ==========================================
+// EXPORTS
+// ==========================================
+
 module.exports = {
     getConversations,
     getConversationMessages,
+    getWhatsAppMedia,
     markConversationAsRead,
     sendChatMessage,
+    sendChatMedia,
     createConversation,
     deleteConversation
 };

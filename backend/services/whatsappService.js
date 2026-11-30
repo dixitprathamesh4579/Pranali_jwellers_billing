@@ -665,6 +665,211 @@ const sendTextMessage = async ({
     return result.messages[0].id;
 };
 
+
+// =====================================================
+// WHATSAPP CHAT - MEDIA UPLOAD, SEND & DOWNLOAD
+// =====================================================
+
+// Upload image, video or document to Meta WhatsApp servers.
+const uploadWhatsAppChatMedia = async ({
+    mediaBuffer,
+    mimeType,
+    filename
+}) => {
+
+    const {
+        token,
+        phoneNumberId,
+        apiVersion
+    } = getWhatsAppConfig();
+
+    if (!Buffer.isBuffer(mediaBuffer) || !mediaBuffer.length) {
+        throw new Error("Valid media file is required.");
+    }
+
+    if (!mimeType || !filename) {
+        throw new Error("Media type and filename are required.");
+    }
+
+    const formData = new FormData();
+
+    formData.append("messaging_product", "whatsapp");
+
+    formData.append(
+        "file",
+        new Blob([mediaBuffer], {
+            type: mimeType
+        }),
+        filename
+    );
+
+    const response = await fetch(
+        `https://graph.facebook.com/${apiVersion}/${phoneNumberId}/media`,
+        {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${token}`
+            },
+            body: formData
+        }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.id) {
+        console.error("WhatsApp Chat Media Upload Error:", result);
+
+        throw new Error(
+            result.error?.message ||
+            "Unable to upload media to WhatsApp."
+        );
+    }
+
+    return result.id;
+};
+
+
+// Send an image, video or PDF/document in a WhatsApp chat.
+const sendWhatsAppMediaMessage = async ({
+    recipientPhone,
+    mediaId,
+    mediaType,
+    caption = "",
+    filename = ""
+}) => {
+
+    const {
+        token,
+        phoneNumberId,
+        apiVersion
+    } = getWhatsAppConfig();
+
+    if (!recipientPhone || !mediaId) {
+        throw new Error("Recipient and media ID are required.");
+    }
+
+    const normalizedType = String(mediaType || "").toLowerCase();
+
+    if (!["image", "video", "document"].includes(normalizedType)) {
+        throw new Error("Unsupported WhatsApp media type.");
+    }
+
+    const mediaObject = {
+        id: mediaId
+    };
+
+    if (normalizedType === "document") {
+        mediaObject.filename = filename || "document.pdf";
+    }
+
+    if (caption && normalizedType !== "document" || caption && normalizedType === "document") {
+        mediaObject.caption = String(caption).slice(0, 1024);
+    }
+
+    const payload = {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: recipientPhone,
+        type: normalizedType,
+        [normalizedType]: mediaObject
+    };
+
+    const response = await fetch(
+        `https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`,
+        {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(payload)
+        }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.messages?.[0]?.id) {
+        console.error("WhatsApp Chat Media Send Error:", result);
+
+        throw new Error(
+            result.error?.message ||
+            "Unable to send media through WhatsApp."
+        );
+    }
+
+    return result.messages[0].id;
+};
+
+
+// Download incoming or previously uploaded WhatsApp media from Meta.
+// Meta media URLs are temporary, so retrieve a fresh URL using mediaId.
+const downloadWhatsAppMedia = async (mediaId) => {
+
+    const {
+        token,
+        apiVersion
+    } = getWhatsAppConfig();
+
+    if (!mediaId) {
+        throw new Error("WhatsApp media ID is required.");
+    }
+
+    // Step 1: Get the temporary media URL and metadata.
+    const metadataResponse = await fetch(
+        `https://graph.facebook.com/${apiVersion}/${mediaId}`,
+        {
+            method: "GET",
+            headers: {
+                Authorization: `Bearer ${token}`
+            }
+        }
+    );
+
+    const metadata = await metadataResponse.json();
+
+    if (!metadataResponse.ok || !metadata.url) {
+        console.error("WhatsApp Media Metadata Error:", metadata);
+
+        throw new Error(
+            metadata.error?.message ||
+            "Unable to retrieve WhatsApp media information."
+        );
+    }
+
+    // Step 2: Download the actual media bytes.
+    const mediaResponse = await fetch(metadata.url, {
+        method: "GET",
+        headers: {
+            Authorization: `Bearer ${token}`
+        }
+    });
+
+    if (!mediaResponse.ok) {
+        const errorText = await mediaResponse.text();
+
+        console.error("WhatsApp Media Download Error:", errorText);
+
+        throw new Error("Unable to download WhatsApp media.");
+    }
+
+    const arrayBuffer = await mediaResponse.arrayBuffer();
+
+    const mediaBuffer = Buffer.from(arrayBuffer);
+
+    const contentType =
+        mediaResponse.headers.get("content-type") ||
+        metadata.mime_type ||
+        "application/octet-stream";
+
+    return {
+        buffer: mediaBuffer,
+        mimeType: contentType,
+        filename: metadata.filename || null,
+        fileSize: mediaBuffer.length
+    };
+};
+
+
 // =====================================================
 // EXPORTS
 // =====================================================
@@ -672,5 +877,10 @@ const sendTextMessage = async ({
 module.exports = {
     sendDueReminder,
     sendBillPdf,
-    sendTextMessage
+    sendTextMessage,
+
+    // New media functions
+    uploadWhatsAppChatMedia,
+    sendWhatsAppMediaMessage,
+    downloadWhatsAppMedia
 };
