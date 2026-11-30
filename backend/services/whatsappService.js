@@ -130,11 +130,7 @@ const uploadWhatsAppMedia = async (mediaBuffer) => {
 };
 
 
-console.log("WHATSAPP AMOUNT DEBUG:", {
-    totalPurchase: formatMoney(totalPurchase),
-    totalPaid: formatMoney(totalPaid),
-    totalDue: formatMoney(totalDue)
-});
+
 // Send due reminder WhatsApp template.
 const sendWhatsAppTemplate = async ({
     recipientPhone,
@@ -168,6 +164,7 @@ const sendWhatsAppTemplate = async ({
         `https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`;
 
     const payload = {
+        
 
         messaging_product: "whatsapp",
 
@@ -259,6 +256,11 @@ const sendWhatsAppTemplate = async ({
         }
 
     };
+    console.log("WHATSAPP AMOUNT DEBUG:", {
+    totalPurchase: formatMoney(totalPurchase),
+    totalPaid: formatMoney(totalPaid),
+    totalDue: formatMoney(totalDue)
+});
 
     const response = await fetch(url, {
 
