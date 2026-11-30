@@ -8,11 +8,10 @@ const QRCode = require("qrcode");
 
 // Format amount in Indian currency format.
 const formatMoney = (amount) => {
-
-    return `₹${Number(amount || 0).toLocaleString("en-IN", {
+    return Number(amount || 0).toLocaleString("en-IN", {
+        minimumFractionDigits: 0,
         maximumFractionDigits: 2
-    })}`;
-
+    });
 };
 
 
@@ -131,7 +130,11 @@ const uploadWhatsAppMedia = async (mediaBuffer) => {
 };
 
 
-// Send due reminder WhatsApp template.
+console.log("WHATSAPP AMOUNT DEBUG:", {
+    totalPurchase: formatMoney(totalPurchase),
+    totalPaid: formatMoney(totalPaid),
+    totalDue: formatMoney(totalDue)
+});
 // Send due reminder WhatsApp template.
 const sendWhatsAppTemplate = async ({
     recipientPhone,
