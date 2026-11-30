@@ -51,7 +51,66 @@ const parseBillNumber = (billNumber) => {
     return groupIndex * 100 + sequence;
 };
 
-// CREATE NEW SH BILL
+// CALCULATE EXCHANGE VALUE FROM EXCHANGE ITEMS
+
+const calculateExchangeValue = (exchangeItems = []) => {
+    if (!Array.isArray(exchangeItems)) {
+        return 0;
+    }
+
+    return exchangeItems.reduce((sum, item) => {
+        const weight = Number(
+            item.weight ??
+            item.net_weight ??
+            item.gross_weight ??
+            0
+        );
+
+        const rate = Number(
+            item.rate ??
+            item.rate_per_gram ??
+            item.ratePerGram ??
+            item.price ??
+            0
+        );
+
+        // Calculate the metal value using weight and rate.
+        const calculatedMetalValue = weight * rate;
+
+        // Use an existing positive metal value if available.
+        const storedMetalValue = Number(
+            item.metalValue ??
+            item.metal_amount ??
+            item.gold_amount ??
+            item.metal_value ??
+            0
+        );
+
+        const metalValue =
+            storedMetalValue > 0
+                ? storedMetalValue
+                : calculatedMetalValue;
+
+        const storedTotal = Number(
+            item.itemTotal ??
+            item.item_total ??
+            item.total_amount ??
+            item.total ??
+            item.amount ??
+            item.value ??
+            0
+        );
+
+        // Prefer a valid positive total.
+        // Otherwise calculate the exchange value from the metal value.
+        const itemValue =
+            storedTotal > 0
+                ? storedTotal
+                : metalValue;
+
+        return sum + itemValue;
+    }, 0);
+};
 // CREATE NEW SH BILL
 const createSHBill = async (req, res) => {
     const connection = await pool.getConnection();
@@ -142,7 +201,12 @@ const createSHBill = async (req, res) => {
         // Generate the next bill number.
         const nextNumber = lastNumber + 1;
         const bill_number = formatBillNumber(nextNumber);
+        const exchangeItemsArray = Array.isArray(exchange_items)
+            ? exchange_items
+            : [];
 
+        const calculatedExchangeTotal =
+            calculateExchangeValue(exchangeItemsArray);
         // Save bill.
         const [result] = await connection.query(
             `INSERT INTO sh_bills (
@@ -178,9 +242,12 @@ const createSHBill = async (req, res) => {
                 grand_total,
                 paid_amount,
                 due_amount,
-                JSON.stringify(exchange_items || []),
-                exchange_total || 0,
-                net_payable ?? grand_total
+                JSON.stringify(exchangeItemsArray),
+                calculatedExchangeTotal,
+                net_payable ?? Math.max(
+                    0,
+                    Number(grand_total || 0) - calculatedExchangeTotal
+                )
             ]
         );
 
@@ -245,9 +312,11 @@ const getAllSHCustomers = async (req, res) => {
 
                 COUNT(*) AS total_bills,
 
-                SUM(b.grand_total) AS total_purchase,
+               SUM(b.grand_total) AS total_purchase,
 
-                SUM(b.paid_amount) AS total_paid,
+               SUM(b.exchange_total) AS total_exchange,
+
+               SUM(b.paid_amount) AS total_paid,
 
                 SUM(b.due_amount) AS total_due,
 
@@ -340,6 +409,8 @@ const getSHCustomerBills = async (req, res) => {
     }
 };
 // GET SH BILL BY ID
+// GET SH BILL BY ID
+
 const getSHBillById = async (req, res) => {
     try {
         const { id } = req.params;
@@ -356,9 +427,43 @@ const getSHBillById = async (req, res) => {
             });
         }
 
+        const bill = bills[0];
+
+        // Parse exchange items safely.
+
+        let exchangeItems = bill.exchange_items || [];
+
+        if (typeof exchangeItems === "string") {
+            try {
+                exchangeItems = JSON.parse(exchangeItems);
+            } catch {
+                exchangeItems = [];
+            }
+        }
+
+        if (!Array.isArray(exchangeItems)) {
+            exchangeItems = [];
+        }
+
+        // Recalculate exchange value from saved items.
+
+        const calculatedExchangeTotal =
+            calculateExchangeValue(exchangeItems);
+
+        // Correct stale or zero exchange values for the response.
+
+        if (
+            Number(bill.exchange_total || 0) === 0 &&
+            calculatedExchangeTotal > 0
+        ) {
+            bill.exchange_total = calculatedExchangeTotal;
+        }
+
+        bill.exchange_items = exchangeItems;
+
         return res.status(200).json({
             success: true,
-            bill: bills[0]
+            bill
         });
 
     } catch (error) {
@@ -370,7 +475,6 @@ const getSHBillById = async (req, res) => {
         });
     }
 };
-
 // RECORD PAYMENT
 const recordSHBillPayment = async (req, res) => {
     const connection = await pool.getConnection();
@@ -570,18 +674,19 @@ const getSHBillPaymentHistory = async (req, res) => {
 };
 
 
-const deleteSHBill = async (req,res) => {
- const id=Number(req.params.id); const {captchaToken,captchaAnswer}=req.body||{};
- if(!Number.isInteger(id)||id<=0) return res.status(400).json({success:false,message:"Invalid bill ID."});
- if(!verifyDeleteCaptcha({token:captchaToken,answer:captchaAnswer})) return res.status(400).json({success:false,message:"Invalid or expired CAPTCHA. Please try again."});
- let connection; try { connection=await pool.getConnection(); await connection.beginTransaction();
- const [rows]=await connection.query("SELECT id FROM sh_bills WHERE id=? FOR UPDATE",[id]);
- if(!rows.length){await connection.rollback();return res.status(404).json({success:false,message:"SH Bill not found."});}
- await connection.query("DELETE FROM sh_bill_payments WHERE bill_id=?",[id]);
- await connection.query("DELETE FROM sh_bills WHERE id=?",[id]); await connection.commit();
- return res.json({success:true,message:"Selected SH Bill and its payment history deleted successfully."});
- } catch(e){if(connection) await connection.rollback(); console.error("Delete SH Bill Error:",e); return res.status(500).json({success:false,message:"Failed to delete SH Bill."});}
- finally{if(connection) connection.release();}
+const deleteSHBill = async (req, res) => {
+    const id = Number(req.params.id); const { captchaToken, captchaAnswer } = req.body || {};
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid bill ID." });
+    if (!verifyDeleteCaptcha({ token: captchaToken, answer: captchaAnswer })) return res.status(400).json({ success: false, message: "Invalid or expired CAPTCHA. Please try again." });
+    let connection; try {
+        connection = await pool.getConnection(); await connection.beginTransaction();
+        const [rows] = await connection.query("SELECT id FROM sh_bills WHERE id=? FOR UPDATE", [id]);
+        if (!rows.length) { await connection.rollback(); return res.status(404).json({ success: false, message: "SH Bill not found." }); }
+        await connection.query("DELETE FROM sh_bill_payments WHERE bill_id=?", [id]);
+        await connection.query("DELETE FROM sh_bills WHERE id=?", [id]); await connection.commit();
+        return res.json({ success: true, message: "Selected SH Bill and its payment history deleted successfully." });
+    } catch (e) { if (connection) await connection.rollback(); console.error("Delete SH Bill Error:", e); return res.status(500).json({ success: false, message: "Failed to delete SH Bill." }); }
+    finally { if (connection) connection.release(); }
 };
 
 module.exports = {

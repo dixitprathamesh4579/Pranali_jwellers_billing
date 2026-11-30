@@ -643,19 +643,19 @@ export default function SHCustomers() {
 
                                 <td>
                                     ${safe(
-                                        pick(
-                                            item,
-                                            [
-                                                "name",
-                                                "item_name",
-                                                "description",
-                                                "product"
-                                            ],
-                                            exchange
-                                                ? "Exchange Jewellery"
-                                                : "Jewellery Item"
-                                        )
-                                    )}
+                            pick(
+                                item,
+                                [
+                                    "name",
+                                    "item_name",
+                                    "description",
+                                    "product"
+                                ],
+                                exchange
+                                    ? "Exchange Jewellery"
+                                    : "Jewellery Item"
+                            )
+                        )}
                                 </td>
 
                                 <td>${safe(metalPurity)}</td>
@@ -682,7 +682,7 @@ export default function SHCustomers() {
                     }).join("")
                     : `
                         <tr>
-                            <td colspan="8" class="empty">
+                            <td colspan="9" class="empty">
                                 No ${exchange ? "exchange " : ""}jewellery items recorded.
                             </td>
                         </tr>
@@ -702,9 +702,9 @@ export default function SHCustomers() {
 
                         <td>
                             ${safe(
-                                String(payment.payment_mode || "-")
-                                    .replaceAll("_", " ")
-                            )}
+                    String(payment.payment_mode || "-")
+                        .replaceAll("_", " ")
+                )}
                         </td>
 
                         <td>
@@ -728,6 +728,76 @@ export default function SHCustomers() {
             const subtotal = b.subtotal ?? b.grand_total ?? 0;
             const discount = b.discount_amount ?? b.discount ?? 0;
             const grandTotal = b.grand_total ?? b.net_payable ?? 0;
+
+            // ---------------- EXCHANGE VALUE ----------------
+
+            const calculatedExchangeValue = exchanges.reduce((sum, item) => {
+                const weight = num(
+                    pick(item, ["weight", "net_weight", "gross_weight"], 0)
+                );
+
+                const rate = num(
+                    pick(item, ["rate", "rate_per_gram", "price"], 0)
+                );
+
+                const metalAmount = num(
+                    pick(
+                        item,
+                        [
+                            "metalValue",
+                            "metal_amount",
+                            "gold_amount",
+                            "metal_value",
+                            "amount",
+                            "value"
+                        ],
+                        weight * rate
+                    )
+                );
+
+                const making = num(
+                    pick(
+                        item,
+                        [
+                            "makingCharges",
+                            "making_charges",
+                            "making_amount",
+                            "making"
+                        ],
+                        0
+                    )
+                );
+
+                const total = num(
+                    pick(
+                        item,
+                        [
+                            "itemTotal",
+                            "item_total",
+                            "total",
+                            "total_amount"
+                        ],
+                        metalAmount + making
+                    )
+                );
+
+                return sum + total;
+            }, 0);
+
+            // Prefer saved exchange total when available.
+            // Otherwise calculate it directly from exchange items.
+
+            const exchangeValue =
+                num(b.exchange_total) > 0
+                    ? num(b.exchange_total)
+                    : calculatedExchangeValue;
+
+            // Amount remaining after deducting exchange jewellery.
+
+            const netPayableAfterExchange = Math.max(
+                0,
+                num(grandTotal) - exchangeValue
+            );
 
             const billDate = dateText(
                 b.bill_date || b.created_at
@@ -877,10 +947,15 @@ ${num(b.gst_amount) ? `
 </div>
 ` : ""}
 
-${num(b.exchange_total) ? `
-<div class="summary-row">
-<span>Exchange Value</span>
-<strong>${safe(rupees(b.exchange_total))}</strong>
+${exchangeValue > 0 ? `
+<div class="summary-row exchange-row">
+<span>EXCHANGE VALUE</span>
+<strong>${safe(rupees(exchangeValue))}</strong>
+</div>
+
+<div class="summary-row net-payable-row">
+<span>NET PAYABLE AFTER EXCHANGE</span>
+<strong>${safe(rupees(netPayableAfterExchange))}</strong>
 </div>
 ` : ""}
 
@@ -904,7 +979,11 @@ ${num(b.exchange_total) ? `
 <div class="words">
 <div class="words-title">TOTAL AMOUNT IN WORDS</div>
 <div class="words-text">
-${safe(amountInWords(b.net_payable ?? grandTotal))}
+${safe(amountInWords(
+                b.net_payable ??
+                netPayableAfterExchange ??
+                grandTotal
+            ))}
 </div>
 </div>
 
@@ -1336,48 +1415,48 @@ window.addEventListener("afterprint",()=>window.close());
 
     // ---------------- MARATHI MESSAGE PREVIEW ----------------
 
-const getMarathiReminderMessage = () => {
-    if (!reminderCustomer || !reminderDueData) {
-        return "";
-    }
+    const getMarathiReminderMessage = () => {
+        if (!reminderCustomer || !reminderDueData) {
+            return "";
+        }
 
-    const pendingBills = reminderDueData.pendingBills;
+        const pendingBills = reminderDueData.pendingBills;
 
-    const pendingBillNumbers = pendingBills
-        .map(bill => bill.bill_number)
-        .join(", ");
+        const pendingBillNumbers = pendingBills
+            .map(bill => bill.bill_number)
+            .join(", ");
 
-    const pendingBillDates = pendingBills
-        .map(bill => {
-            if (!bill.bill_date) return "-";
+        const pendingBillDates = pendingBills
+            .map(bill => {
+                if (!bill.bill_date) return "-";
 
-            const date = String(bill.bill_date).slice(0, 10);
-            const parts = date.split("-");
+                const date = String(bill.bill_date).slice(0, 10);
+                const parts = date.split("-");
 
-            return parts.length === 3
-                ? `${parts[2]}/${parts[1]}/${parts[0]}`
-                : date;
-        })
-        .join(", ");
+                return parts.length === 3
+                    ? `${parts[2]}/${parts[1]}/${parts[0]}`
+                    : date;
+            })
+            .join(", ");
 
-    const pendingItemNames = pendingBills
-        .flatMap(bill => {
-            try {
-                const items = typeof bill.items === "string"
-                    ? JSON.parse(bill.items)
-                    : bill.items;
+        const pendingItemNames = pendingBills
+            .flatMap(bill => {
+                try {
+                    const items = typeof bill.items === "string"
+                        ? JSON.parse(bill.items)
+                        : bill.items;
 
-                return Array.isArray(items)
-                    ? items.map(item => item.name).filter(Boolean)
-                    : [];
+                    return Array.isArray(items)
+                        ? items.map(item => item.name).filter(Boolean)
+                        : [];
 
-            } catch {
-                return [];
-            }
-        })
-        .join(", ");
+                } catch {
+                    return [];
+                }
+            })
+            .join(", ");
 
-    return `🙏 ॥ श्री गणेशाय नमः ॥
+        return `🙏 ॥ श्री गणेशाय नमः ॥
 
 🌸 *प्रणाली ज्वेलर्स, दिघंची* 🌸
 
@@ -1408,7 +1487,7 @@ const getMarathiReminderMessage = () => {
 💎 *प्रणाली ज्वेलर्स*
 📍 दिघंची, महाराष्ट्र
 📞 9421124579`;
-};
+    };
 
 
     // ========================================================
@@ -1571,6 +1650,7 @@ const getMarathiReminderMessage = () => {
                                 <th>Mobile Number</th>
                                 <th>Total Bills</th>
                                 <th>Total Purchase</th>
+                                <th>Total Exchange</th>
                                 <th>Paid Amount</th>
                                 <th>Pending Due</th>
                                 <th>Last Bill</th>
@@ -1583,7 +1663,7 @@ const getMarathiReminderMessage = () => {
                             {loading ? (
                                 <tr>
                                     <td
-                                        colSpan="8"
+                                        colSpan="9"
                                         className="shcustomers-empty"
                                     >
                                         Loading customers...
@@ -1592,7 +1672,7 @@ const getMarathiReminderMessage = () => {
                             ) : customers.length === 0 ? (
                                 <tr>
                                     <td
-                                        colSpan="8"
+                                        colSpan="9"
                                         className="shcustomers-empty"
                                     >
                                         No customers found.
@@ -1633,6 +1713,12 @@ const getMarathiReminderMessage = () => {
 
                                         <td>
                                             {money(customer.total_purchase)}
+                                        </td>
+
+                                        <td>
+                                            <span className="shcustomer-exchange">
+                                                {money(customer.total_exchange)}
+                                            </span>
                                         </td>
 
                                         <td>
@@ -2157,9 +2243,7 @@ const getMarathiReminderMessage = () => {
                                                                         {it.name ||
                                                                             it.item_name ||
                                                                             it.description ||
-                                                                            Object.entries(it)
-                                                                                .map(([k, v]) => `${k}: ${v}`)
-                                                                                .join(" · ")}
+                                                                            "-"}
                                                                     </td>
 
                                                                     <td>
@@ -2175,10 +2259,38 @@ const getMarathiReminderMessage = () => {
 
                                                                     <td>
                                                                         {money(
-                                                                            it.amount ??
-                                                                            it.total ??
-                                                                            it.value ??
-                                                                            0
+                                                                            Number(
+                                                                                it.itemTotal ??
+                                                                                it.item_total ??
+                                                                                it.total_amount ??
+                                                                                it.total ??
+                                                                                it.amount ??
+                                                                                it.value ??
+                                                                                0
+                                                                            ) > 0
+                                                                                ? (
+                                                                                    it.itemTotal ??
+                                                                                    it.item_total ??
+                                                                                    it.total_amount ??
+                                                                                    it.total ??
+                                                                                    it.amount ??
+                                                                                    it.value
+                                                                                )
+                                                                                : (
+                                                                                    Number(
+                                                                                        it.weight ??
+                                                                                        it.net_weight ??
+                                                                                        it.gross_weight ??
+                                                                                        0
+                                                                                    ) *
+                                                                                    Number(
+                                                                                        it.rate ??
+                                                                                        it.rate_per_gram ??
+                                                                                        it.ratePerGram ??
+                                                                                        it.price ??
+                                                                                        0
+                                                                                    )
+                                                                                )
                                                                         )}
                                                                     </td>
                                                                 </tr>
@@ -2848,7 +2960,7 @@ const getMarathiReminderMessage = () => {
 
                             <>
                                 <label>
-                                    check and confirm the mobile number to send the WhatsApp reminder:  
+                                    check and confirm the mobile number to send the WhatsApp reminder:
                                 </label>
 
                                 <input
@@ -2974,7 +3086,7 @@ const getMarathiReminderMessage = () => {
 
                         {reminderMobileConfirmed && (
                             <p className="shcustomer-reminder-hint">
-                               Check all details before sending. The message will be sent to the confirmed mobile number.
+                                Check all details before sending. The message will be sent to the confirmed mobile number.
                             </p>
                         )}
 

@@ -747,7 +747,7 @@
     margin-bottom: 18px;
 }
 
-.shcustomer-bill-detail-grid > div {
+.shcustomer-bill-detail-grid>div {
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -982,6 +982,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     .shcustomers-page *,
     .shcustomers-page *::before,
     .shcustomers-page *::after {
@@ -989,4 +990,22 @@
         animation-duration: .01ms !important;
         transition-duration: .01ms !important;
     }
+}
+
+.exchange-row {
+    background: #f7f1e4;
+    color: #80551b;
+    font-weight: bold;
+}
+
+.net-payable-row {
+    background: #eee4d0;
+    color: #3f3325;
+    font-weight: bold;
+    border-bottom: 2px solid #b99b62;
+}
+
+.shcustomer-exchange {
+    color: #a47728;
+    font-weight: 600;
 }
