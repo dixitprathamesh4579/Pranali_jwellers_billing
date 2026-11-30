@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../utils/api.js";
 import "./Dashboard.css";
+import pranaliLogo from "../assets/pranali-jewellers-logo.png?inline";
+
 
 // ==========================================
 // HELPERS
@@ -506,54 +508,22 @@ export default function DashboardPage({ onNavigate }) {
                 </section>
 
 
-                {/* ----------------------------------
-                    QUICK ACTIONS
-                ---------------------------------- */}
 
                 <section className="surface-card quick-card">
 
-                    <div className="section-head">
 
-                        <div>
-                            <span className="eyebrow">
-                                QUICK ACTIONS
-                            </span>
-
-                            <h2>What would you like to do?</h2>
-                        </div>
-
+                    <div className="quick-actions-grid">
+                        <img
+                            src={pranaliLogo}
+                            alt="Pranali Logo"
+                            style={{
+                                width: "100%",
+                                maxWidth: "100%",
+                                height: "auto",
+                                objectFit: "contain"
+                            }}
+                        />
                     </div>
-
-
-                    <div className="quick-actions">
-
-                        {quickActions.map((action) => (
-
-                            <button
-                                key={action.title}
-                                onClick={() => onNavigate(action.module)}
-                            >
-
-                                <span className={`quick-icon ${action.color}`}>
-                                    {action.icon}
-                                </span>
-
-                                <span>
-
-                                    <b>{action.title}</b>
-
-                                    <small>{action.description}</small>
-
-                                </span>
-
-                                <i>›</i>
-
-                            </button>
-
-                        ))}
-
-                    </div>
-
                 </section>
 
             </div>

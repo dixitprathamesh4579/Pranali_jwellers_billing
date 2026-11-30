@@ -391,7 +391,7 @@
 
 .table-scroll table {
     width: 100%;
-    min-width: 510px;
+    min-width: 100%;
     border-collapse: collapse;
     text-align: left;
 }

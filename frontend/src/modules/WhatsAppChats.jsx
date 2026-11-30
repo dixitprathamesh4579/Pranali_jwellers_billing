@@ -1035,11 +1035,6 @@ const WhatsAppChats = () => {
 
                                                 <div className="whatsapp-message-bubble">
 
-                                                    {hasMedia && (
-                                                        <WhatsAppMedia
-                                                            message={message}
-                                                        />
-                                                    )}
 
                                                     {/* Attachment: QR, image, video or PDF */}
                                                     {hasMedia && (
