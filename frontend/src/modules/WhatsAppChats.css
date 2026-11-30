@@ -1210,3 +1210,11 @@
     }
 
 }
+
+.whatsapp-full-message {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+    margin: 8px 0;
+    font-size: 13px;
+}

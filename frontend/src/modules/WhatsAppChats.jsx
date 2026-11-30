@@ -860,8 +860,8 @@ const WhatsAppChats = () => {
                             <div
                                 key={conversation.id}
                                 className={`whatsapp-conversation-item ${selectedConversation?.id === conversation.id
-                                        ? "active"
-                                        : ""
+                                    ? "active"
+                                    : ""
                                     } ${activeDeleteConversation === conversation.id
                                         ? "show-delete"
                                         : ""
@@ -1028,8 +1028,8 @@ const WhatsAppChats = () => {
                                             <div
                                                 key={message.id}
                                                 className={`whatsapp-message-row ${message.direction === "OUTBOUND"
-                                                        ? "outgoing"
-                                                        : "incoming"
+                                                    ? "outgoing"
+                                                    : "incoming"
                                                     }`}
                                             >
 
@@ -1041,16 +1041,24 @@ const WhatsAppChats = () => {
                                                         />
                                                     )}
 
-                                                    {hasMedia ? (
-                                                        message.media_caption && (
-                                                            <p>
-                                                                {message.media_caption}
-                                                            </p>
-                                                        )
-                                                    ) : (
+                                                    {/* Attachment: QR, image, video or PDF */}
+                                                    {hasMedia && (
+                                                        <WhatsAppMedia
+                                                            message={message}
+                                                        />
+                                                    )}
+
+                                                    {/* Complete message text */}
+                                                    {message.message_text && (
+                                                        <p className="whatsapp-full-message">
+                                                            {message.message_text}
+                                                        </p>
+                                                    )}
+
+                                                    {/* Attachment caption only when there is no full message */}
+                                                    {!message.message_text && message.media_caption && (
                                                         <p>
-                                                            {message.message_text ||
-                                                                `[${message.message_type}]`}
+                                                            {message.media_caption}
                                                         </p>
                                                     )}
 

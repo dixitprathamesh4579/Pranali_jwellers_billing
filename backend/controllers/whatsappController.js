@@ -175,12 +175,37 @@ const sendWhatsAppDueReminder = async (req, res) => {
 
         // Save successfully sent reminder in chat history.
         const messageText =
-            `Due Reminder\n` +
-            `Customer: ${customerName || "Customer"}\n` +
-            `Pending Bills: ${billNumbers}\n` +
-            `Total Purchase: ₹${totalPurchase.toFixed(2)}\n` +
-            `Total Paid: ₹${totalPaid.toFixed(2)}\n` +
-            `Total Due: ₹${totalDue.toFixed(2)}`;
+            `🙏 ॥ श्री गणेशाय नमः ॥\n\n` +
+
+            `🌸 *प्रणाली ज्वेलर्स, दिघंची* 🌸\n\n` +
+
+            `नमस्कार ${customerName || "Customer"} जी,\n\n` +
+
+            `आपण आमच्या दुकानातून केलेल्या खरेदीबद्दल मनःपूर्वक धन्यवाद! 🙏\n\n` +
+
+            `आपल्या बिलांची काही रक्कम अद्याप बाकी आहे. त्याची माहिती खालीलप्रमाणे:\n\n` +
+
+            `🧾 *बिलाचा तपशील*\n\n` +
+
+            `▪️ बिल क्रमांक: ${billNumbers}\n` +
+            `▪️ बिल तारीख: ${billDates}\n` +
+            `▪️ वस्तूचे नाव: ${itemNames || "Jewellery"}\n` +
+            `▪️ एकूण बिल रक्कम: ₹${totalPurchase.toLocaleString("en-IN", { maximumFractionDigits: 2 })}\n` +
+            `▪️ जमा रक्कम: ₹${totalPaid.toLocaleString("en-IN", { maximumFractionDigits: 2 })}\n` +
+            `▪️ बाकी रक्कम: ₹${totalDue.toLocaleString("en-IN", { maximumFractionDigits: 2 })}\n\n` +
+
+            `आपणास नम्र विनंती आहे की, कृपया आपल्या सोयीनुसार बाकी रक्कम जमा करावी.\n\n` +
+
+            `💳 पैसे भरण्यासाठी सोबत दिलेला UPI QR कोड स्कॅन करा.\n\n` +
+
+            `आपल्या सहकार्याची अपेक्षा आहे.\n\n` +
+
+            `धन्यवाद! 🙏\n\n` +
+
+            `आपले विश्वासू,\n` +
+            `💎 *प्रणाली ज्वेलर्स*\n` +
+            `📍 दिघंची, महाराष्ट्र\n` +
+            `📞 9421124579`;
 
         await saveOutboundMessage({
             phone: normalizedRecipientPhone,
@@ -337,13 +362,32 @@ const sendWhatsAppBillPdf = async (req, res) => {
 
         // Save PDF message in chat history.
         const messageText =
-            `Bill PDF\n` +
-            `Bill Number: ${bill.bill_number}\n` +
-            `Customer: ${bill.customer_name || "Customer"}\n` +
-            `Date: ${billDate}\n` +
-            `Total: ₹${Number(bill.grand_total || 0).toFixed(2)}\n` +
-            `Paid: ₹${Number(bill.paid_amount || 0).toFixed(2)}\n` +
-            `Due: ₹${Number(bill.due_amount || 0).toFixed(2)}`;
+            `🙏 ॥ श्री गणेशाय नमः ॥\n\n` +
+
+            `🌸 प्रणाली ज्वेलर्स, दिघंची 🌸\n\n` +
+
+            `नमस्कार ${bill.customer_name || "Customer"} जी,\n\n` +
+
+            `आपण आमच्या दुकानातून केलेल्या खरेदीबद्दल मनःपूर्वक धन्यवाद! 🙏\n\n` +
+
+            `आपले बिल PDF स्वरूपात सोबत पाठवले आहे.\n\n` +
+
+            `🧾 *बिलाचा तपशील*\n\n` +
+
+            `▪️ बिल क्रमांक: ${bill.bill_number}\n` +
+            `▪️ बिल तारीख: ${billDate}\n` +
+            `▪️ एकूण बिल रक्कम: ₹${Number(bill.grand_total || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}\n` +
+            `▪️ जमा रक्कम: ₹${Number(bill.paid_amount || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}\n` +
+            `▪️ बाकी रक्कम: ₹${Number(bill.due_amount || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}\n\n` +
+
+            `कृपया सोबत दिलेली बिलाची PDF तपासून घ्यावी.\n\n` +
+
+            `धन्यवाद! 🙏\n\n` +
+
+            `आपले विश्वासू,\n` +
+            `💎 *प्रणाली ज्वेलर्स*\n` +
+            `📍 दिघंची, महाराष्ट्र\n` +
+            `📞 9421124579`;
 
         await saveOutboundMessage({
             phone: normalizedRecipientPhone,
