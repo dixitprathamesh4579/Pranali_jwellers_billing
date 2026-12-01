@@ -16,29 +16,30 @@ const {
 
 const { createDeleteCaptcha } = require("../utils/deleteCaptcha");
 
-// Protect all GI routes
-router.use(authenticateToken);
 // ==========================================
-// EDIT GI ACCOUNT
+// GI STATIC ROUTES
 // ==========================================
 
-// Fetch individual GI account details
-router.get("/:id", getGIAccountById);
-
-// Update GI account details
-router.put("/:id", updateGIAccount);
-
-// GI operations
-router.post("/", createGI);
 router.get("/customers", getAllGICustomers);
+
 router.post("/payment", recordGIPayment);
+
 router.get("/history", getGIHistory);
+
 router.get("/statistics", getGIStatistics);
 
-// Delete CAPTCHA
-router.get("/delete-captcha", createDeleteCaptcha);
+// ==========================================
+// GI ACCOUNT EDIT ROUTES
+// ==========================================
 
-// Delete GI account
+router.get("/:id", getGIAccountById);
+
+router.put("/:id", updateGIAccount);
+
+// ==========================================
+// DELETE GI ACCOUNT
+// ==========================================
+
 router.delete("/:id", deleteGIAccount);
 
 module.exports = router;
