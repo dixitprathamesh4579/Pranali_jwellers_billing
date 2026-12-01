@@ -2127,6 +2127,7 @@ const updateGIAccount = async (req, res) => {
 // ==========================================
 // DELETE GI ACCOUNT
 // CAPTCHA PROTECTED
+// ACTIVE + COMPLETED ACCOUNTS
 // ==========================================
 
 const deleteGIAccount = async (req, res) => {
@@ -2138,7 +2139,6 @@ const deleteGIAccount = async (req, res) => {
     });
 
     const rawId = req.params.id;
-
     const id = Number(rawId);
 
     console.log("Parsed GI Account ID:", id);
@@ -2146,7 +2146,7 @@ const deleteGIAccount = async (req, res) => {
     const {
         captchaToken,
         captchaAnswer
-    } = req.body;
+    } = req.body || {};
 
     // ==========================================
     // 1. VALIDATE ACCOUNT ID
@@ -2205,17 +2205,12 @@ const deleteGIAccount = async (req, res) => {
             });
         }
 
-        // Only completed accounts can be deleted.
+        const accountStatus = accounts[0].account_status;
 
-        if (accounts[0].account_status !== "COMPLETED") {
-
-            await connection.rollback();
-
-            return res.status(400).json({
-                success: false,
-                message: "Only completed GI accounts can be deleted."
-            });
-        }
+        console.log("Deleting GI Account:", {
+            id,
+            accountStatus
+        });
 
         // ==========================================
         // 4. DELETE JEWELLERY ITEMS
@@ -2248,13 +2243,19 @@ const deleteGIAccount = async (req, res) => {
         );
 
         // gi_interest_terms are deleted automatically
-        // through the account's ON DELETE CASCADE foreign key.
+        // through ON DELETE CASCADE.
+
+        // ==========================================
+        // 7. COMMIT TRANSACTION
+        // ==========================================
 
         await connection.commit();
 
         return res.status(200).json({
             success: true,
-            message: "Selected GI account and its records deleted successfully."
+            message: `${accountStatus} GI account and its records deleted successfully.`,
+            deletedGIId: id,
+            deletedStatus: accountStatus
         });
 
     } catch (error) {
