@@ -1268,3 +1268,35 @@
     background: #ffebee;
     color: #c62828;
 }
+
+.whatsapp-chat-header-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.whatsapp-chat-header-info p {
+    margin: 0;
+}
+
+.messaging-window-indicator {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    margin-top: 5px;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.window-open {
+    background: #e8f5e9;
+    color: #2e7d32;
+}
+
+.window-expired {
+    background: #ffebee;
+    color: #c62828;
+}

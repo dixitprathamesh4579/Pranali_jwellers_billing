@@ -305,12 +305,25 @@ const WhatsAppChats = () => {
             const response = await apiFetch(
                 `/whatsapp/conversations/${conversationId}/messages`
             );
-            console.log("Conversation data:", response.conversation);   
+
             if (!response.ok) {
                 throw new Error("Failed to fetch messages.");
             }
 
             const data = await response.json();
+
+            console.log("Conversation data:", data.conversation);
+
+            setSelectedConversation(previous => {
+                if (!previous || previous.id !== conversationId) {
+                    return previous;
+                }
+
+                return {
+                    ...previous,
+                    ...data.conversation
+                };
+            });
 
             setMessages(data.messages || []);
 
@@ -320,7 +333,6 @@ const WhatsAppChats = () => {
             setLoadingMessages(false);
         }
     }, []);
-
 
     // ==========================================
     // SELECT CONVERSATION
@@ -996,21 +1008,13 @@ const WhatsAppChats = () => {
                                 <div className="whatsapp-avatar">
                                     {(
                                         selectedConversation.customer_name ||
-                                        selectedConversation.whatsapp_phone
+                                        selectedConversation.whatsapp_phone ||
+                                        "?"
                                     ).charAt(0).toUpperCase()}
                                 </div>
-                                {activeConversation?.messaging_window_open !== undefined && (
-                                    <div className={`messaging-window-indicator ${activeConversation.messaging_window_open
-                                        ? "window-open"
-                                        : "window-expired"
-                                        }`}>
-                                        {activeConversation.messaging_window_open
-                                            ? `🟢 ${getWindowRemaining(activeConversation.window_expires_at)}`
-                                            : "🔴 Messaging window expired"}
-                                    </div>
-                                )}
 
-                                <div>
+                                <div className="whatsapp-chat-header-info">
+
                                     <strong>
                                         {selectedConversation.customer_name ||
                                             selectedConversation.whatsapp_phone}
@@ -1019,10 +1023,19 @@ const WhatsAppChats = () => {
                                     <p>
                                         {selectedConversation.whatsapp_phone}
                                     </p>
+
+                                    <div className={`messaging-window-indicator ${selectedConversation.messaging_window_open
+                                            ? "window-open"
+                                            : "window-expired"
+                                        }`}>
+                                        {selectedConversation.messaging_window_open
+                                            ? `🟢 ${getWindowRemaining(selectedConversation.window_expires_at)}`
+                                            : "🔴 Messaging window expired"}
+                                    </div>
+
                                 </div>
 
                             </div>
-
 
                             {/* MESSAGES */}
 
