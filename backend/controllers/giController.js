@@ -2131,7 +2131,17 @@ const updateGIAccount = async (req, res) => {
 
 const deleteGIAccount = async (req, res) => {
 
-    const id = Number(req.params.id);
+    console.log("GI DELETE REQUEST:", {
+        params: req.params,
+        originalUrl: req.originalUrl,
+        method: req.method
+    });
+
+    const rawId = req.params.id;
+
+    const id = Number(rawId);
+
+    console.log("Parsed GI Account ID:", id);
 
     const {
         captchaToken,

@@ -415,6 +415,19 @@ function GICustomer() {
 
         if (!deleteGI || !deleteCaptcha) return;
 
+        const giId = Number(deleteGI.gi_id);
+
+        // Validate GI ID before sending request
+        if (!Number.isInteger(giId) || giId <= 0) {
+            console.error("Invalid selected GI account:", deleteGI);
+
+            setDeleteError(
+                "Invalid GI account ID. Please close and reopen the delete window."
+            );
+
+            return;
+        }
+
         if (!captchaAnswer.trim()) {
             setDeleteError("Enter the CAPTCHA answer to continue.");
             return;
@@ -424,8 +437,9 @@ function GICustomer() {
             setDeleteLoading(true);
             setDeleteError("");
 
-            // DELETE SELECTED GI ACCOUNT
-            const response = await apiFetch(`/gi/${deleteGI.gi_id}`, {
+            console.log("Deleting GI Account ID:", giId);
+
+            const response = await apiFetch(`/gi/${giId}`, {
                 method: "DELETE",
                 body: JSON.stringify({
                     captchaToken: deleteCaptcha.token,
@@ -435,38 +449,34 @@ function GICustomer() {
 
             const result = await response.json();
 
+            console.log("GI DELETE RESPONSE:", result);
+
             if (!response.ok || !result.success) {
                 throw new Error(
                     result.message || "Unable to delete GI account."
                 );
             }
 
-            // CLOSE DELETE MODAL
             setDeleteGI(null);
-
-            // RESET CAPTCHA
             setDeleteCaptcha(null);
             setCaptchaAnswer("");
             setDeleteError("");
 
-            // REFRESH CUSTOMER LIST
             await fetchCustomers();
 
-            // SUCCESS MESSAGE
             window.alert("Selected GI account deleted successfully.");
 
         } catch (err) {
+            console.error("GI Delete Error:", err);
 
             setDeleteError(
                 err.message || "GI account deletion failed."
             );
 
         } finally {
-
             setDeleteLoading(false);
         }
     };
-
     // OPEN PAYMENT MODAL
     const openPaymentModal = (customer) => {
         setSelectedCustomer(customer);
@@ -570,7 +580,7 @@ function GICustomer() {
                 body: JSON.stringify(paymentData)
             });
             const data = await response.json();
-            console.log("GI PAYMENT RESPONSE:", data);  
+            console.log("GI PAYMENT RESPONSE:", data);
 
             if (!response.ok || !data.success) {
                 throw new Error(data.message || "Payment failed.");

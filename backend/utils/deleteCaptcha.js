@@ -8,10 +8,55 @@ const createDeleteCaptcha = (req, res) => {
     return res.json({ success: true, question: `${a} + ${b} = ?`, token: `${payload}.${sign(payload, key)}`, expiresIn: 300 });
 };
 const verifyDeleteCaptcha = ({ token, answer }) => {
-    const key = secret(); if (!key || key.length < 32 || !token || answer === undefined) return false;
-    const p = String(token).split("."); if (p.length !== 2) return false;
-    const expected = Buffer.from(sign(p[0], key)), supplied = Buffer.from(p[1]);
-    if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) return false;
-    try { const data = JSON.parse(Buffer.from(p[0], "base64url").toString("utf8")); return Number(data.exp) > Date.now() && String(answer).trim() === String(data.answer); } catch { return false; }
+
+    const key = secret();
+
+    if (
+        !key ||
+        key.length < 32 ||
+        !token ||
+        answer === undefined ||
+        answer === null
+    ) {
+        return false;
+    }
+
+    const parts = String(token).split(".");
+
+    if (parts.length !== 2) return false;
+
+    const [payload, signature] = parts;
+
+    try {
+
+        const expected = Buffer.from(sign(payload, key));
+        const supplied = Buffer.from(signature);
+
+        if (
+            expected.length !== supplied.length ||
+            !crypto.timingSafeEqual(expected, supplied)
+        ) {
+            return false;
+        }
+
+        const data = JSON.parse(
+            Buffer.from(payload, "base64url").toString("utf8")
+        );
+
+        if (
+            typeof data.answer !== "string" ||
+            !Number.isFinite(data.exp) ||
+            data.exp <= Date.now()
+        ) {
+            return false;
+        }
+
+        return (
+            String(answer).trim() === data.answer
+        );
+
+    } catch {
+        return false;
+    }
 };
 module.exports = { createDeleteCaptcha, verifyDeleteCaptcha };
