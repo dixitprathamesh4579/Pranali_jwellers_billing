@@ -144,7 +144,7 @@ function GICustomer() {
                     name: account.customer?.name || "",
                     phone: account.customer?.phone || "",
                     address: account.customer?.address || "",
-                    idReference: account.customer?.id_reference || ""
+                    idReference: account.customer?.idReference || ""
                 },
 
                 items: (account.items || []).map((item) => ({
@@ -1341,7 +1341,408 @@ function GICustomer() {
 
                 </div>
             )}
+            {/* ==========================================
+    EDIT GI ACCOUNT MODAL
+========================================== */}
+
+            {editGI && (
+                <div
+                    className="gi-modal-overlay"
+                    onClick={() => {
+                        if (!editSaving) {
+                            setEditGI(null);
+                            setEditForm(null);
+                            setEditError("");
+                        }
+                    }}
+                >
+                    <section
+                        className="gi-payment-modal gi-edit-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+
+                        {/* HEADER */}
+                        <div className="gi-modal-header">
+                            <div>
+                                <h2>Edit GI Account</h2>
+                                <p>{editGI.gi_number}</p>
+                            </div>
+
+                            <button
+                                type="button"
+                                className="gi-modal-close"
+                                disabled={editSaving}
+                                onClick={() => {
+                                    setEditGI(null);
+                                    setEditForm(null);
+                                }}
+                            >
+                                &times;
+                            </button>
+                        </div>
+
+                        {editLoading ? (
+                            <div className="gi-empty-state">
+                                Loading GI account details...
+                            </div>
+                        ) : editError && !editForm ? (
+                            <div>
+                                <p className="gi-payment-error">{editError}</p>
+
+                                <button
+                                    type="button"
+                                    className="gi-cancel-button"
+                                    onClick={() => {
+                                        setEditGI(null);
+                                        setEditError("");
+                                    }}
+                                >
+                                    Close
+                                </button>
+                            </div>
+                        ) : editForm && (
+
+                            <form onSubmit={handleEditGISubmit}>
+
+                                {/* CUSTOMER DETAILS */}
+                                <div className="gi-view-section">
+                                    <h3>1. Customer Information</h3>
+
+                                    <div className="gi-form-group">
+                                        <label>Customer Name</label>
+                                        <input
+                                            type="text"
+                                            value={editForm.customer.name}
+                                            onChange={(e) =>
+                                                updateEditCustomer("name", e.target.value)
+                                            }
+                                            required
+                                        />
+                                    </div>
+
+                                    <div className="gi-form-group">
+                                        <label>Mobile Number</label>
+                                        <input
+                                            type="tel"
+                                            maxLength="10"
+                                            value={editForm.customer.phone}
+                                            onChange={(e) =>
+                                                updateEditCustomer(
+                                                    "phone",
+                                                    e.target.value.replace(/\D/g, "")
+                                                )
+                                            }
+                                            required
+                                        />
+                                    </div>
+
+                                    <div className="gi-form-group">
+                                        <label>Address</label>
+                                        <textarea
+                                            value={editForm.customer.address}
+                                            onChange={(e) =>
+                                                updateEditCustomer("address", e.target.value)
+                                            }
+                                        />
+                                    </div>
+
+                                    <div className="gi-form-group">
+                                        <label>ID Reference</label>
+                                        <input
+                                            type="text"
+                                            value={editForm.customer.idReference}
+                                            onChange={(e) =>
+                                                updateEditCustomer(
+                                                    "idReference",
+                                                    e.target.value
+                                                )
+                                            }
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* JEWELLERY DETAILS */}
+                                <div className="gi-view-section">
+                                    <h3>2. Pledged Jewellery</h3>
+
+                                    {editForm.items.map((item, index) => (
+                                        <div
+                                            className="gi-edit-item"
+                                            key={item.id}
+                                        >
+                                            <h4>Item {index + 1}</h4>
+
+                                            <div className="gi-form-group">
+                                                <label>Metal Type</label>
+                                                <select
+                                                    value={item.itemType}
+                                                    onChange={(e) =>
+                                                        updateEditItem(
+                                                            item.id,
+                                                            "itemType",
+                                                            e.target.value
+                                                        )
+                                                    }
+                                                >
+                                                    <option value="Gold">Gold</option>
+                                                    <option value="Silver">Silver</option>
+                                                    <option value="Other">Other</option>
+                                                </select>
+                                            </div>
+
+                                            <div className="gi-form-group">
+                                                <label>Item Name</label>
+                                                <input
+                                                    type="text"
+                                                    value={item.itemName}
+                                                    onChange={(e) =>
+                                                        updateEditItem(
+                                                            item.id,
+                                                            "itemName",
+                                                            e.target.value
+                                                        )
+                                                    }
+                                                />
+                                            </div>
+
+                                            <div className="gi-form-group">
+                                                <label>Purity</label>
+                                                <input
+                                                    type="text"
+                                                    value={item.purity}
+                                                    onChange={(e) =>
+                                                        updateEditItem(
+                                                            item.id,
+                                                            "purity",
+                                                            e.target.value
+                                                        )
+                                                    }
+                                                    placeholder="22K / 24K / 18K"
+                                                />
+                                            </div>
+
+                                            <div className="gi-form-group">
+                                                <label>Gross Weight (g)</label>
+                                                <input
+                                                    type="number"
+                                                    step="0.001"
+                                                    min="0.001"
+                                                    value={item.grossWeight}
+                                                    onChange={(e) =>
+                                                        updateEditItem(
+                                                            item.id,
+                                                            "grossWeight",
+                                                            e.target.value
+                                                        )
+                                                    }
+                                                    required
+                                                />
+                                            </div>
+
+                                            <div className="gi-form-group">
+                                                <label>Deduction Weight (g)</label>
+                                                <input
+                                                    type="number"
+                                                    step="0.001"
+                                                    min="0"
+                                                    value={item.deductionWeight}
+                                                    onChange={(e) =>
+                                                        updateEditItem(
+                                                            item.id,
+                                                            "deductionWeight",
+                                                            e.target.value
+                                                        )
+                                                    }
+                                                />
+                                            </div>
+
+                                            <div className="gi-form-group">
+                                                <label>Description</label>
+                                                <textarea
+                                                    value={item.description}
+                                                    onChange={(e) =>
+                                                        updateEditItem(
+                                                            item.id,
+                                                            "description",
+                                                            e.target.value
+                                                        )
+                                                    }
+                                                />
+                                            </div>
+
+                                            {editForm.items.length > 1 && (
+                                                <button
+                                                    type="button"
+                                                    className="gi-delete-button"
+                                                    onClick={() => removeEditItem(item.id)}
+                                                >
+                                                    Remove Item
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
+
+                                    <button
+                                        type="button"
+                                        className="gi-payment-button"
+                                        onClick={addEditItem}
+                                    >
+                                        + Add Jewellery Item
+                                    </button>
+                                </div>
+
+                                {/* FINANCIAL DETAILS */}
+                                <div className="gi-view-section">
+                                    <h3>3. Financial Information</h3>
+
+                                    {editForm.accountStatus === "ACTIVE" ? (
+                                        <>
+                                            <div className="gi-form-group">
+                                                <label>
+                                                    Current Outstanding Principal (₹)
+                                                </label>
+
+                                                <input
+                                                    type="number"
+                                                    min="0.01"
+                                                    step="0.01"
+                                                    value={editForm.principal}
+                                                    onChange={(e) =>
+                                                        setEditForm((old) => ({
+                                                            ...old,
+                                                            principal: e.target.value
+                                                        }))
+                                                    }
+                                                    required
+                                                />
+                                            </div>
+
+                                            <div className="gi-form-group">
+                                                <label>Monthly Interest Rate (%)</label>
+
+                                                <input
+                                                    type="number"
+                                                    min="0.01"
+                                                    step="0.01"
+                                                    value={editForm.interestRate}
+                                                    onChange={(e) =>
+                                                        setEditForm((old) => ({
+                                                            ...old,
+                                                            interestRate: e.target.value
+                                                        }))
+                                                    }
+                                                    required
+                                                />
+                                            </div>
+
+                                            <div className="gi-form-group">
+                                                <label>GI Date</label>
+
+                                                <input
+                                                    type="date"
+                                                    value={editForm.girviDate}
+                                                    onChange={(e) =>
+                                                        setEditForm((old) => ({
+                                                            ...old,
+                                                            girviDate: e.target.value
+                                                        }))
+                                                    }
+                                                    required
+                                                />
+                                            </div>
+
+                                            <p className="gi-view-note">
+                                                Principal changes are recorded as
+                                                adjustments. Interest rate changes apply
+                                                prospectively.
+                                            </p>
+                                        </>
+                                    ) : (
+                                        <p className="gi-view-note">
+                                            This account is completed. Customer and
+                                            jewellery details can be edited, but financial
+                                            details cannot be changed.
+                                        </p>
+                                    )}
+                                </div>
+
+                                {/* REVIEW */}
+                                <div className="gi-view-section">
+                                    <h3>4. Review Account</h3>
+
+                                    <div className="gi-view-grid">
+                                        <div className="gi-view-field">
+                                            <span>GI Number</span>
+                                            <strong>{editGI.gi_number}</strong>
+                                        </div>
+
+                                        <div className="gi-view-field">
+                                            <span>Account Status</span>
+                                            <strong>{editForm.accountStatus}</strong>
+                                        </div>
+
+                                        <div className="gi-view-field">
+                                            <span>Customer</span>
+                                            <strong>{editForm.customer.name}</strong>
+                                        </div>
+
+                                        <div className="gi-view-field">
+                                            <span>Jewellery Items</span>
+                                            <strong>{editForm.items.length}</strong>
+                                        </div>
+
+                                        {editForm.accountStatus === "ACTIVE" && (
+                                            <div className="gi-view-field">
+                                                <span>Outstanding Principal</span>
+                                                <strong>
+                                                    {currency(editForm.principal)}
+                                                </strong>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* ERROR */}
+                                {editError && (
+                                    <p className="gi-payment-error">
+                                        {editError}
+                                    </p>
+                                )}
+
+                                {/* ACTIONS */}
+                                <div className="gi-modal-actions">
+                                    <button
+                                        type="button"
+                                        className="gi-cancel-button"
+                                        disabled={editSaving}
+                                        onClick={() => {
+                                            setEditGI(null);
+                                            setEditForm(null);
+                                            setEditError("");
+                                        }}
+                                    >
+                                        Cancel
+                                    </button>
+
+                                    <button
+                                        type="submit"
+                                        className="gi-submit-button"
+                                        disabled={editSaving}
+                                    >
+                                        {editSaving ? "Saving..." : "Save Changes"}
+                                    </button>
+                                </div>
+
+                            </form>
+                        )}
+
+                    </section>
+                </div>
+            )}
         </div>
+
     );
 
 
