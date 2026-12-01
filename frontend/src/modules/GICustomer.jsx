@@ -122,7 +122,9 @@ function GICustomer() {
             setEditGI(customer);
             setEditForm(null);
 
-            const response = await apiFetch(`/gi/${customer.gi_id}`);
+            const response = await apiFetch(`/gi/${customer.gi_id}`, {
+                cache: "no-store"
+            });
             const data = await response.json();
 
             if (!response.ok || !data.success) {
