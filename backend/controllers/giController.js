@@ -741,7 +741,12 @@ const recordGIPayment = async (req, res) => {
             });
         }
 
-        const paymentDateTime = `${paymentDate} 23:59:59`;
+        const todayString = normalizeDateOnly(new Date());
+
+        const paymentDateTime =
+            paymentDate === todayString
+                ? new Date()
+                : `${paymentDate} 23:59:59`;
 
         // PREVENT BACKDATED PAYMENTS
         const [lastTransactions] = await connection.query(
@@ -1958,7 +1963,8 @@ const updateGIAccount = async (req, res) => {
         }
 
         // ==========================================
-        // 10. PRINCIPAL ADJUSTMENT
+        // 10. UPDATE OUTSTANDING PRINCIPAL
+        // NO ADJUSTMENT TRANSACTION
         // ==========================================
 
         let principalAdjustment = 0;
@@ -1968,6 +1974,7 @@ const updateGIAccount = async (req, res) => {
             requestedPrincipal !== null
         ) {
 
+            // Calculate difference for API response
             principalAdjustment = Number(
                 (
                     requestedPrincipal -
@@ -1975,52 +1982,66 @@ const updateGIAccount = async (req, res) => {
                 ).toFixed(2)
             );
 
-            if (principalAdjustment < 0) {
+            // Calculate total principal already deposited.
+            // Only actual payment transactions are included.
+            const totalPrincipalPaid = transactions.reduce(
+                (total, transaction) => {
 
-                const decreaseAmount = Math.abs(
-                    principalAdjustment
-                );
+                    if (transaction.transaction_type === "PAYMENT") {
+                        return total + Number(
+                            transaction.principal_paid || 0
+                        );
+                    }
 
-                if (decreaseAmount > currentBalance.principal + 0.001) {
+                    return total;
+                },
+                0
+            );
 
-                    await connection.rollback();
+            // Store a base principal that will produce
+            // the requested outstanding amount after
+            // existing payments are calculated.
+            const newBasePrincipal = Number(
+                (
+                    requestedPrincipal +
+                    totalPrincipalPaid
+                ).toFixed(2)
+            );
 
-                    return res.status(400).json({
-                        success: false,
-                        message: "Principal cannot be reduced below zero."
-                    });
-                }
+            if (newBasePrincipal < 0) {
+
+                await connection.rollback();
+
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid principal amount."
+                });
             }
 
-            if (Math.abs(principalAdjustment) >= 0.01) {
+            // Directly update GI account.
+            // No timestamped adjustment transaction.
+            await connection.query(
+                `UPDATE gi_accounts
+         SET principal = ?
+         WHERE id = ?`,
+                [
+                    newBasePrincipal,
+                    id
+                ]
+            );
 
-                const principalPaid = -principalAdjustment;
+            // Remove old adjustment records created
+            // by the previous editing functionality.
+            // Actual payment records are NOT deleted.
+            await connection.query(
+                `DELETE FROM gi_transactions
+         WHERE gi_account_id = ?
+         AND transaction_type = 'ADJUSTMENT'`,
+                [id]
+            );
 
-                await connection.query(
-                    `INSERT INTO gi_transactions
-                     (
-                        gi_account_id,
-                        transaction_type,
-                        amount,
-                        transaction_date,
-                        payment_method,
-                        description,
-                        principal_paid,
-                        interest_paid
-                     )
-                     VALUES (?, 'ADJUSTMENT', ?, NOW(), 'ADJUSTMENT', ?, ?, 0)`,
-                    [
-                        id,
-                        Math.abs(principalAdjustment),
-                        principalAdjustment > 0
-                            ? "Principal increased through account edit"
-                            : "Principal reduced through account edit",
-                        principalPaid
-                    ]
-                );
-            }
+            account.principal = newBasePrincipal;
         }
-
         // ==========================================
         // 11. UPDATE INTEREST RATE
         // ==========================================
