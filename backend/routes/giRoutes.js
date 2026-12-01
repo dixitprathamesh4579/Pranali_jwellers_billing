@@ -20,6 +20,9 @@ const { createDeleteCaptcha } = require("../utils/deleteCaptcha");
 // GI STATIC ROUTES
 // ==========================================
 
+// CREATE NEW GI ACCOUNT
+router.post("/", createGI);
+
 router.get("/customers", getAllGICustomers);
 
 router.post("/payment", recordGIPayment);
