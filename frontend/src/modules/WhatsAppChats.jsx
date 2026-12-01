@@ -21,7 +21,20 @@ const formatTime = (date) => {
     });
 };
 
+const getWindowRemaining = (expiresAt) => {
+    if (!expiresAt) return "";
 
+    const remaining = new Date(expiresAt).getTime() - Date.now();
+
+    if (remaining <= 0) return "Expired";
+
+    const hours = Math.floor(remaining / (1000 * 60 * 60));
+    const minutes = Math.floor(
+        (remaining % (1000 * 60 * 60)) / (1000 * 60)
+    );
+
+    return `${hours}h ${minutes}m remaining`;
+};
 // ==========================================
 // AUTHENTICATED MEDIA RENDERER
 // ==========================================
@@ -986,6 +999,16 @@ const WhatsAppChats = () => {
                                         selectedConversation.whatsapp_phone
                                     ).charAt(0).toUpperCase()}
                                 </div>
+                                {activeConversation?.messaging_window_open !== undefined && (
+                                    <div className={`messaging-window-indicator ${activeConversation.messaging_window_open
+                                            ? "window-open"
+                                            : "window-expired"
+                                        }`}>
+                                        {activeConversation.messaging_window_open
+                                            ? `🟢 ${getWindowRemaining(activeConversation.window_expires_at)}`
+                                            : "🔴 Messaging window expired"}
+                                    </div>
+                                )}
 
                                 <div>
                                     <strong>
@@ -1062,12 +1085,12 @@ const WhatsAppChats = () => {
 
                                                         {message.direction === "OUTBOUND" && (
                                                             <span className={`message-tick ${message.message_status === "READ"
-                                                                    ? "tick-read"
-                                                                    : message.message_status === "DELIVERED"
-                                                                        ? "tick-delivered"
-                                                                        : message.message_status === "FAILED"
-                                                                            ? "tick-failed"
-                                                                            : "tick-sent"
+                                                                ? "tick-read"
+                                                                : message.message_status === "DELIVERED"
+                                                                    ? "tick-delivered"
+                                                                    : message.message_status === "FAILED"
+                                                                        ? "tick-failed"
+                                                                        : "tick-sent"
                                                                 }`}>
                                                                 {message.message_status === "FAILED"
                                                                     ? "!"
