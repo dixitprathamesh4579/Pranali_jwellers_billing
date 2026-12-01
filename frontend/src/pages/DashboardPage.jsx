@@ -3,7 +3,6 @@ import { apiFetch } from "../utils/api.js";
 import "./Dashboard.css";
 import pranaliLogo from "../assets/pranali-jewellers-logo.png?inline";
 
-
 // ==========================================
 // HELPERS
 // ==========================================
@@ -46,10 +45,13 @@ export default function DashboardPage({ onNavigate }) {
     // ==========================================
 
     useEffect(() => {
+
         let live = true;
 
         const fetchDashboardData = async () => {
+
             try {
+
                 setLoading(true);
                 setError("");
 
@@ -65,12 +67,22 @@ export default function DashboardPage({ onNavigate }) {
                 );
 
                 const results = await Promise.all(
-                    responses.map((response) => response.json())
+                    responses.map(async (response) => {
+
+                        if (!response.ok) {
+                            throw new Error(
+                                "Dashboard information is temporarily unavailable."
+                            );
+                        }
+
+                        return response.json();
+                    })
                 );
 
                 if (
-                    !responses.every((response) => response.ok) ||
-                    results.some((result) => result.success === false)
+                    results.some(
+                        (result) => result.success === false
+                    )
                 ) {
                     throw new Error(
                         "Dashboard information is temporarily unavailable."
@@ -79,11 +91,21 @@ export default function DashboardPage({ onNavigate }) {
 
                 if (!live) return;
 
+
+                // ----------------------------------
+                // EXTRACT BILL DATA
+                // ----------------------------------
+
                 const bills = Array.isArray(results[0].data)
                     ? results[0].data
                     : Array.isArray(results[0].bills)
                         ? results[0].bills
                         : [];
+
+
+                // ----------------------------------
+                // EXTRACT CUSTOMER DATA
+                // ----------------------------------
 
                 const customers = Array.isArray(results[1].data)
                     ? results[1].data
@@ -91,11 +113,21 @@ export default function DashboardPage({ onNavigate }) {
                         ? results[1].customers
                         : [];
 
+
+                // ----------------------------------
+                // EXTRACT ACTIVE GI DATA
+                // ----------------------------------
+
                 const activeCustomers = Array.isArray(results[2].data)
                     ? results[2].data
                     : Array.isArray(results[2].customers)
                         ? results[2].customers
                         : [];
+
+
+                // ----------------------------------
+                // EXTRACT COMPLETED GI DATA
+                // ----------------------------------
 
                 const completedCustomers = Array.isArray(results[3].data)
                     ? results[3].data
@@ -103,52 +135,93 @@ export default function DashboardPage({ onNavigate }) {
                         ? results[3].customers
                         : [];
 
+
+                // ----------------------------------
+                // CALCULATE TOTAL SALES
+                // ----------------------------------
+
                 const totalSales = bills.reduce(
                     (total, bill) =>
                         total +
-                        Number(bill.grand_total || bill.total_amount || 0),
+                        Number(
+                            bill.grand_total ||
+                            bill.total_amount ||
+                            0
+                        ),
                     0
                 );
 
-                // Sort active GI accounts by latest creation date
+
+                // ----------------------------------
+                // LATEST 5 GI ACCOUNTS
+                // ----------------------------------
+
                 const latestGI = [...activeCustomers]
                     .sort((a, b) => {
+
                         const dateA = new Date(
-                            a.created_at || a.createdAt || a.girvi_date || 0
+                            a.created_at ||
+                            a.createdAt ||
+                            a.girvi_date ||
+                            0
                         ).getTime();
 
                         const dateB = new Date(
-                            b.created_at || b.createdAt || b.girvi_date || 0
+                            b.created_at ||
+                            b.createdAt ||
+                            b.girvi_date ||
+                            0
                         ).getTime();
 
                         return dateB - dateA;
+
                     })
                     .slice(0, 5);
 
+
+                // ----------------------------------
+                // UPDATE DASHBOARD
+                // ----------------------------------
+
                 setData({
+
                     sales: totalSales,
+
                     customers: customers.length,
+
                     active: activeCustomers.length,
+
                     completed: completedCustomers.length,
+
                     bills: bills.slice(0, 5),
+
                     latestGI,
+
                 });
+
             } catch (err) {
+
                 if (live) {
                     setError(err.message);
                 }
+
             } finally {
+
                 if (live) {
                     setLoading(false);
                 }
+
             }
+
         };
+
 
         fetchDashboardData();
 
         return () => {
             live = false;
         };
+
     }, []);
 
 
@@ -157,6 +230,7 @@ export default function DashboardPage({ onNavigate }) {
     // ==========================================
 
     const metricCards = [
+
         {
             label: "Sales recorded",
             value: money(data.sales),
@@ -164,6 +238,7 @@ export default function DashboardPage({ onNavigate }) {
             color: "gold",
             note: "Across fetched bills",
         },
+
         {
             label: "SH customers",
             value: data.customers,
@@ -171,6 +246,7 @@ export default function DashboardPage({ onNavigate }) {
             color: "mint",
             note: "Registered customers",
         },
+
         {
             label: "Active Girvi",
             value: data.active,
@@ -178,6 +254,7 @@ export default function DashboardPage({ onNavigate }) {
             color: "peach",
             note: "Open accounts",
         },
+
         {
             label: "Completed GI",
             value: data.completed,
@@ -185,157 +262,7 @@ export default function DashboardPage({ onNavigate }) {
             color: "lavender",
             note: "Closed accounts",
         },
-    ];
 
-
-    {/* ----------------------------------
-    LATEST 5 GI ACCOUNTS
----------------------------------- */}
-
-    <section className="surface-card latest-gi-card">
-
-        <div className="section-head">
-
-            <div>
-                <span className="eyebrow">
-                    RECENT ACTIVITY
-                </span>
-
-                <h2>Latest 5 Girvi Accounts</h2>
-            </div>
-
-            <button
-                className="text-action"
-                onClick={() => onNavigate("GI Customers")}
-            >
-                View all accounts ↗
-            </button>
-
-        </div>
-
-        <div className="table-scroll">
-
-            <table>
-
-                <thead>
-                    <tr>
-                        <th>GI Number</th>
-                        <th>Customer</th>
-                        <th>Mobile</th>
-                        <th>Principal</th>
-                        <th>Girvi Date</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-
-                    {loading ? (
-
-                        <tr>
-                            <td colSpan="5">
-                                Loading GI accounts…
-                            </td>
-                        </tr>
-
-                    ) : data.latestGI.length > 0 ? (
-
-                        data.latestGI.map((account, index) => (
-
-                            <tr key={account.id || account.gi_number || index}>
-
-                                <td className="strong-cell">
-                                    {account.gi_number ||
-                                        account.giNumber ||
-                                        account.account_number ||
-                                        "—"}
-                                </td>
-
-                                <td>
-                                    {account.customer_name ||
-                                        account.customerName ||
-                                        account.name ||
-                                        "—"}
-                                </td>
-
-                                <td>
-                                    {account.phone ||
-                                        account.mobile ||
-                                        account.customer_phone ||
-                                        "—"}
-                                </td>
-
-                                <td>
-                                    {money(
-                                        account.principal_amount ||
-                                        account.principal ||
-                                        account.loan_amount ||
-                                        0
-                                    )}
-                                </td>
-
-                                <td>
-                                    {account.girvi_date
-                                        ? new Date(
-                                            account.girvi_date
-                                        ).toLocaleDateString("en-IN")
-                                        : "—"}
-                                </td>
-
-                            </tr>
-
-                        ))
-
-                    ) : (
-
-                        <tr>
-                            <td colSpan="5">
-                                No active Girvi accounts available.
-                            </td>
-                        </tr>
-
-                    )}
-
-                </tbody>
-
-            </table>
-
-        </div>
-
-    </section>
-
-    // ==========================================
-    // QUICK ACTIONS
-    // ==========================================
-
-    const quickActions = [
-        {
-            title: "New sales bill",
-            description: "Create a jewellery invoice",
-            icon: "＋",
-            color: "gold",
-            module: "New SH Bill",
-        },
-        {
-            title: "New Girvi account",
-            description: "Record pledged jewellery",
-            icon: "◇",
-            color: "mint",
-            module: "New GI",
-        },
-        {
-            title: "Find a customer",
-            description: "Search customer records",
-            icon: "♙",
-            color: "lavender",
-            module: "SH Customers",
-        },
-        {
-            title: "View GI statistics",
-            description: "Review Girvi performance",
-            icon: "▥",
-            color: "peach",
-            module: "GI Statistics",
-        },
     ];
 
 
@@ -344,7 +271,9 @@ export default function DashboardPage({ onNavigate }) {
     // ==========================================
 
     return (
+
         <div className="dashboard-page">
+
 
             {/* ----------------------------------
                 WELCOME HEADER
@@ -353,6 +282,7 @@ export default function DashboardPage({ onNavigate }) {
             <div className="welcome-row">
 
                 <div>
+
                     <span className="gi-eyebrow">
                         PRANALI JEWELLERS
                     </span>
@@ -360,6 +290,7 @@ export default function DashboardPage({ onNavigate }) {
                     <h2>
                         <em>Pranali Jewellers Dashboard</em>
                     </h2>
+
                 </div>
 
                 <button
@@ -377,13 +308,19 @@ export default function DashboardPage({ onNavigate }) {
             ---------------------------------- */}
 
             {error && (
+
                 <div className="inline-alert">
+
                     {error}
 
-                    <button onClick={() => window.location.reload()}>
+                    <button
+                        onClick={() => window.location.reload()}
+                    >
                         Retry
                     </button>
+
                 </div>
+
             )}
 
 
@@ -394,9 +331,15 @@ export default function DashboardPage({ onNavigate }) {
             <section className="metric-grid">
 
                 {metricCards.map((card) => (
-                    <article className="metric-card" key={card.label}>
 
-                        <div className={`metric-icon ${card.color}`}>
+                    <article
+                        className="metric-card"
+                        key={card.label}
+                    >
+
+                        <div
+                            className={`metric-icon ${card.color}`}
+                        >
                             {card.icon}
                         </div>
 
@@ -413,65 +356,8 @@ export default function DashboardPage({ onNavigate }) {
                         </div>
 
                     </article>
+
                 ))}
-
-            </section>
-
-
-            {/* ----------------------------------
-                SHOP MODULES
-            ---------------------------------- */}
-
-            <section className="module-launcher-section">
-
-                <div className="section-head">
-
-                    <div>
-                        <span className="eyebrow">
-                            YOUR WORKSPACE
-                        </span>
-
-                        <h2>Shop modules</h2>
-                    </div>
-
-                    <span className="module-count">
-                        {modules.length} modules
-                    </span>
-
-                </div>
-
-
-                <div className="module-launcher-grid">
-
-                    {modules.map((module) => (
-
-                        <button
-                            className="module-launcher-card"
-                            key={module.name}
-                            onClick={() => onNavigate(module.name)}
-                        >
-
-                            <span
-                                className={`module-launcher-icon ${module.color}`}
-                            >
-                                {module.icon}
-                            </span>
-
-                            <span className="module-launcher-copy">
-
-                                <b>{module.name}</b>
-
-                                <small>{module.description}</small>
-
-                            </span>
-
-                            <i>↗</i>
-
-                        </button>
-
-                    ))}
-
-                </div>
 
             </section>
 
@@ -492,11 +378,13 @@ export default function DashboardPage({ onNavigate }) {
                     <div className="section-head">
 
                         <div>
+
                             <span className="eyebrow">
                                 SALES MANAGEMENT
                             </span>
 
                             <h2>Recent bills</h2>
+
                         </div>
 
                         <button
@@ -514,12 +402,14 @@ export default function DashboardPage({ onNavigate }) {
                         <table>
 
                             <thead>
+
                                 <tr>
                                     <th>Bill number</th>
                                     <th>Customer</th>
                                     <th>Amount</th>
                                     <th>Date</th>
                                 </tr>
+
                             </thead>
 
 
@@ -537,33 +427,47 @@ export default function DashboardPage({ onNavigate }) {
 
                                     data.bills.map((bill, index) => (
 
-                                        <tr key={bill.id || bill.bill_number || index}>
+                                        <tr
+                                            key={
+                                                bill.id ||
+                                                bill.bill_number ||
+                                                index
+                                            }
+                                        >
 
                                             <td className="strong-cell">
+
                                                 {bill.bill_number ||
                                                     bill.invoice_no ||
                                                     `Bill ${index + 1}`}
+
                                             </td>
 
                                             <td>
+
                                                 {bill.customer_name ||
                                                     bill.customerName ||
                                                     "—"}
+
                                             </td>
 
                                             <td>
+
                                                 {money(
                                                     bill.grand_total ||
                                                     bill.total_amount
                                                 )}
+
                                             </td>
 
                                             <td>
+
                                                 {bill.bill_date
                                                     ? new Date(
                                                         bill.bill_date
                                                     ).toLocaleDateString("en-IN")
                                                     : "—"}
+
                                             </td>
 
                                         </tr>
@@ -590,13 +494,150 @@ export default function DashboardPage({ onNavigate }) {
 
 
 
+                {/* ----------------------------------
+                    LATEST 5 GI ACCOUNTS
+                ---------------------------------- */}
+
+                <section className="surface-card latest-gi-card">
+
+                    <div className="section-head">
+
+                        <div>
+
+                            <span className="eyebrow">
+                                RECENT ACTIVITY
+                            </span>
+
+                            <h2>Latest 5 Girvi Accounts</h2>
+
+                        </div>
+
+                        <button
+                            className="text-action"
+                            onClick={() => onNavigate("GI Customers")}
+                        >
+                            View all ↗
+                        </button>
+
+                    </div>
+
+
+                    <div className="table-scroll">
+
+                        <table>
+
+                            <thead>
+
+                                <tr>
+                                    <th>GI Number</th>
+                                    <th>Customer</th>
+                                    <th>Mobile</th>
+                                    <th>Principal</th>
+                                    <th>Girvi Date</th>
+                                </tr>
+
+                            </thead>
+
+
+                            <tbody>
+
+                                {loading ? (
+
+                                    <tr>
+                                        <td colSpan="5">
+                                            Loading GI accounts…
+                                        </td>
+                                    </tr>
+
+                                ) : data.latestGI.length > 0 ? (
+
+                                    data.latestGI.map((account, index) => (
+
+                                        <tr
+                                            key={
+                                                account.id ||
+                                                account.gi_number ||
+                                                index
+                                            }
+                                        >
+
+                                            <td className="strong-cell">
+
+                                                {account.gi_number ||
+                                                    account.giNumber ||
+                                                    account.account_number ||
+                                                    "—"}
+
+                                            </td>
+
+                                            <td>
+
+                                                {account.customer_name ||
+                                                    account.customerName ||
+                                                    account.name ||
+                                                    "—"}
+
+                                            </td>
+
+                                            <td>
+
+                                                {account.phone ||
+                                                    account.mobile ||
+                                                    account.customer_phone ||
+                                                    "—"}
+
+                                            </td>
+
+                                            <td>
+
+                                                {money(
+                                                    account.principal_amount ||
+                                                    account.principal ||
+                                                    account.loan_amount ||
+                                                    0
+                                                )}
+
+                                            </td>
+
+                                            <td>
+
+                                                {account.girvi_date
+                                                    ? new Date(
+                                                        account.girvi_date
+                                                    ).toLocaleDateString("en-IN")
+                                                    : "—"}
+
+                                            </td>
+
+                                        </tr>
+
+                                    ))
+
+                                ) : (
+
+                                    <tr>
+                                        <td colSpan="5">
+                                            No active Girvi accounts available.
+                                        </td>
+                                    </tr>
+
+                                )}
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                </section>
+
                 <section className="surface-card quick-card">
 
-
                     <div className="quick-actions-grid">
+
                         <img
                             src={pranaliLogo}
-                            alt="Pranali Logo"
+                            alt="Pranali Jewellers Logo"
                             style={{
                                 width: "100%",
                                 maxWidth: "100%",
@@ -604,11 +645,16 @@ export default function DashboardPage({ onNavigate }) {
                                 objectFit: "contain"
                             }}
                         />
+
                     </div>
+
                 </section>
+
 
             </div>
 
         </div>
+
     );
+
 }
