@@ -305,7 +305,7 @@ const WhatsAppChats = () => {
             const response = await apiFetch(
                 `/whatsapp/conversations/${conversationId}/messages`
             );
-
+            console.log("Conversation data:", response.conversation);   
             if (!response.ok) {
                 throw new Error("Failed to fetch messages.");
             }
@@ -1001,8 +1001,8 @@ const WhatsAppChats = () => {
                                 </div>
                                 {activeConversation?.messaging_window_open !== undefined && (
                                     <div className={`messaging-window-indicator ${activeConversation.messaging_window_open
-                                            ? "window-open"
-                                            : "window-expired"
+                                        ? "window-open"
+                                        : "window-expired"
                                         }`}>
                                         {activeConversation.messaging_window_open
                                             ? `🟢 ${getWindowRemaining(activeConversation.window_expires_at)}`
