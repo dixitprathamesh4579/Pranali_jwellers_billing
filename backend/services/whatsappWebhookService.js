@@ -266,25 +266,61 @@ const saveIncomingMessage = async (message, contacts = []) => {
 // ==========================================
 
 const updateMessageStatus = async (status) => {
-    if (!status.id || !status.status) {
-        return;
+    if (!status.id || !status.status) return;
+
+    const newStatus = status.status.toUpperCase();
+
+    const statusRank = {
+        SENT: 1,
+        DELIVERED: 2,
+        READ: 3
+    };
+
+    try {
+        const [existingMessages] = await pool.execute(
+            `SELECT message_status
+             FROM whatsapp_messages
+             WHERE whatsapp_message_id = ?
+             LIMIT 1`,
+            [status.id]
+        );
+
+        if (!existingMessages.length) return;
+
+        const currentStatus =
+            existingMessages[0].message_status?.toUpperCase();
+
+        // Always allow FAILED status
+        if (newStatus === "FAILED") {
+            await pool.execute(
+                `UPDATE whatsapp_messages
+                 SET message_status = ?
+                 WHERE whatsapp_message_id = ?`,
+                [newStatus, status.id]
+            );
+
+            console.log(`WhatsApp message ${status.id} status: FAILED`);
+            return;
+        }
+
+        // Prevent status regression
+        const currentRank = statusRank[currentStatus] || 0;
+        const newRank = statusRank[newStatus] || 0;
+
+        if (newRank > currentRank) {
+            await pool.execute(
+                `UPDATE whatsapp_messages
+                 SET message_status = ?
+                 WHERE whatsapp_message_id = ?`,
+                [newStatus, status.id]
+            );
+        }
+
+        console.log(`WhatsApp message ${status.id} status: ${newStatus}`);
+    } catch (error) {
+        console.error("Message status update error:", error);
     }
-
-    await pool.execute(
-        `UPDATE whatsapp_messages
-         SET message_status = ?
-         WHERE whatsapp_message_id = ?`,
-        [
-            status.status.toUpperCase(),
-            status.id
-        ]
-    );
-
-    console.log(
-        `WhatsApp message ${status.id} status: ${status.status}`
-    );
 };
-
 // ==========================================
 // MAIN WEBHOOK PROCESSOR
 // ==========================================

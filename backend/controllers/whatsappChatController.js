@@ -95,10 +95,19 @@ const getConversationMessages = async (req, res) => {
         }
 
         const [conversations] = await pool.execute(
-            `SELECT id, whatsapp_phone, customer_name
-             FROM whatsapp_conversations
-             WHERE id = ?
-             LIMIT 1`,
+            `SELECT
+        id,
+        whatsapp_phone,
+        customer_name,
+        (
+            SELECT MAX(\`timestamp\`)
+            FROM whatsapp_messages
+            WHERE conversation_id = whatsapp_conversations.id
+              AND direction = 'INBOUND'
+        ) AS last_inbound_at
+     FROM whatsapp_conversations
+     WHERE id = ?
+     LIMIT 1`,
             [conversationId]
         );
 
@@ -143,9 +152,27 @@ const getConversationMessages = async (req, res) => {
             }
         });
 
+        const lastInboundAt =
+            conversations[0].last_inbound_at;
+
+        const windowExpiresAt = lastInboundAt
+            ? new Date(
+                new Date(lastInboundAt).getTime() +
+                24 * 60 * 60 * 1000
+            )
+            : null;
+
+        const messagingWindowOpen =
+            windowExpiresAt &&
+            windowExpiresAt.getTime() > Date.now();
+
         return res.status(200).json({
             success: true,
-            conversation: conversations[0],
+            conversation: {
+                ...conversations[0],
+                messaging_window_open: Boolean(messagingWindowOpen),
+                window_expires_at: windowExpiresAt
+            },
             messages
         });
 

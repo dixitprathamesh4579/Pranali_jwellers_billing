@@ -1218,3 +1218,33 @@
     margin: 8px 0;
     font-size: 13px;
 }
+
+.message-time {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+}
+
+.message-tick {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: -2px;
+}
+
+.tick-sent {
+    color: #8696a0;
+}
+
+.tick-delivered {
+    color: #8696a0;
+}
+
+.tick-read {
+    color: #53bdeb;
+}
+
+.tick-failed {
+    color: #e53935;
+    font-weight: bold;
+}

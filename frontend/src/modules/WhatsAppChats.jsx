@@ -1057,9 +1057,27 @@ const WhatsAppChats = () => {
                                                         </p>
                                                     )}
 
-                                                    <span>
-                                                        {formatTime(message.timestamp)}
-                                                    </span>
+                                                    <div className="message-time">
+                                                        <span>{formatTime(message.timestamp)}</span>
+
+                                                        {message.direction === "OUTBOUND" && (
+                                                            <span className={`message-tick ${message.message_status === "READ"
+                                                                    ? "tick-read"
+                                                                    : message.message_status === "DELIVERED"
+                                                                        ? "tick-delivered"
+                                                                        : message.message_status === "FAILED"
+                                                                            ? "tick-failed"
+                                                                            : "tick-sent"
+                                                                }`}>
+                                                                {message.message_status === "FAILED"
+                                                                    ? "!"
+                                                                    : message.message_status === "READ" ||
+                                                                        message.message_status === "DELIVERED"
+                                                                        ? "✓✓"
+                                                                        : "✓"}
+                                                            </span>
+                                                        )}
+                                                    </div>
 
                                                 </div>
 
