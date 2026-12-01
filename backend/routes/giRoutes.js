@@ -9,6 +9,8 @@ const {
     recordGIPayment,
     getGIHistory,
     getGIStatistics,
+    getGIAccountById,
+    updateGIAccount,
     deleteGIAccount
 } = require("../controllers/giController");
 
@@ -16,6 +18,15 @@ const { createDeleteCaptcha } = require("../utils/deleteCaptcha");
 
 // Protect all GI routes
 router.use(authenticateToken);
+// ==========================================
+// EDIT GI ACCOUNT
+// ==========================================
+
+// Fetch individual GI account details
+router.get("/:id", getGIAccountById);
+
+// Update GI account details
+router.put("/:id", updateGIAccount);
 
 // GI operations
 router.post("/", createGI);

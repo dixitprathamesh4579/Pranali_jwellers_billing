@@ -7,7 +7,23 @@ const {
     calculateGIBalanceFromTransactions
 } = require("../services/giService");
 
+// ==========================================
+// NORMALIZE DATE
+// ==========================================
 
+const normalizeDateOnly = (value) => {
+
+    if (value instanceof Date) {
+
+        const year = value.getFullYear();
+        const month = String(value.getMonth() + 1).padStart(2, "0");
+        const day = String(value.getDate()).padStart(2, "0");
+
+        return `${year}-${month}-${day}`;
+    }
+
+    return String(value).slice(0, 10);
+};
 // CREATE NEW GI ACCOUNT
 const createGI = async (req, res) => {
 
@@ -186,6 +202,26 @@ const createGI = async (req, res) => {
 
         const giAccountId = accountResult.insertId;
 
+        // ==========================================
+        // SAVE INITIAL INTEREST TERMS
+        // ==========================================
+
+        await connection.execute(
+            `INSERT INTO gi_interest_terms (
+        gi_account_id,
+        interest_rate,
+        gi_date,
+        effective_from
+    )
+    VALUES (?, ?, ?, ?)`,
+            [
+                giAccountId,
+                rate,
+                girviDate,
+                `${girviDate} 00:00:00`
+            ]
+        );
+
         // 7. SAVE ALL DEPOSITED ITEMS
 
         for (const item of items) {
@@ -358,8 +394,6 @@ const getAllGICustomers = async (req, res) => {
                 OR ga.gi_number LIKE ?
             )
         `;
-
-
         const queryParams = [
             searchText,
             searchValue,
@@ -397,10 +431,42 @@ const getAllGICustomers = async (req, res) => {
             account => account.gi_id
         );
 
+        // ==========================================
+        // FETCH HISTORICAL INTEREST TERMS
+        // ==========================================
+
         const placeholders = accountIds
             .map(() => "?")
             .join(",");
 
+        const [interestTerms] = await pool.query(
+            `SELECT
+        id,
+        gi_account_id,
+        interest_rate,
+        gi_date,
+        effective_from
+
+     FROM gi_interest_terms
+
+     WHERE gi_account_id IN (${placeholders})
+
+     ORDER BY gi_account_id, effective_from ASC, id ASC`,
+            accountIds
+        );
+
+        // GROUP TERMS BY ACCOUNT
+
+        const termsMap = {};
+
+        for (const term of interestTerms) {
+
+            if (!termsMap[term.gi_account_id]) {
+                termsMap[term.gi_account_id] = [];
+            }
+
+            termsMap[term.gi_account_id].push(term);
+        }
         // 5. FETCH JEWELLERY ITEMS IN ONE QUERY
         const [items] = await pool.query(
             `
@@ -523,7 +589,8 @@ const getAllGICustomers = async (req, res) => {
                     gi_date: account.gi_date
                 },
                 transactionMap[accountId] || [],
-                asOfDate
+                asOfDate,
+                termsMap[accountId] || []
             );
 
             account.principal = Number(balance.principal);
@@ -1291,28 +1358,896 @@ const getGIStatistics = async (req, res) => {
 
 };
 
+// ==========================================
+// GET SINGLE GI ACCOUNT BY ID
+// FOR EDIT GI ACCOUNT
+// ==========================================
 
-const deleteGIAccount = async (req, res) => {
-    const id = Number(req.params.id); const { captchaToken, captchaAnswer } = req.body || {};
-    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid GI account ID." });
-    if (!verifyDeleteCaptcha({ token: captchaToken, answer: captchaAnswer })) return res.status(400).json({ success: false, message: "Invalid or expired CAPTCHA. Please try again." });
-    let connection; try {
-        connection = await pool.getConnection(); await connection.beginTransaction();
-        const [rows] = await connection.query("SELECT id FROM gi_accounts WHERE id=? FOR UPDATE", [id]);
-        if (!rows.length) { await connection.rollback(); return res.status(404).json({ success: false, message: "GI account not found." }); }
-        await connection.query("DELETE FROM gi_items WHERE gi_account_id=?", [id]);
-        await connection.query("DELETE FROM gi_transactions WHERE gi_account_id=?", [id]);
-        await connection.query("DELETE FROM gi_accounts WHERE id=?", [id]); await connection.commit();
-        return res.json({ success: true, message: "Selected GI account and its records deleted successfully." });
-    } catch (e) { if (connection) await connection.rollback(); console.error("Delete GI Account Error:", e); return res.status(500).json({ success: false, message: "Failed to delete GI account." }); }
-    finally { if (connection) connection.release(); }
+const getGIAccountById = async (req, res) => {
+
+    try {
+
+        const id = Number(req.params.id);
+
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid GI account ID."
+            });
+        }
+
+        // 1. FETCH ACCOUNT AND CUSTOMER DETAILS
+
+        const [accounts] = await pool.execute(
+            `
+            SELECT
+                ga.id AS gi_id,
+                ga.gi_number,
+                ga.customer_id,
+                ga.principal AS original_principal,
+                ga.interest_rate,
+                ga.interest_period,
+                ga.gi_date,
+                ga.account_status,
+                ga.completed_at,
+                ga.created_at,
+
+                gc.name AS customer_name,
+                gc.phone AS customer_phone,
+                gc.address AS customer_address,
+                gc.id_reference
+
+            FROM gi_accounts ga
+
+            INNER JOIN gi_customers gc
+                ON ga.customer_id = gc.id
+
+            WHERE ga.id = ?
+            `,
+            [id]
+        );
+
+        if (accounts.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "GI account not found."
+            });
+        }
+
+        const account = accounts[0];
+
+        // 2. FETCH JEWELLERY ITEMS
+
+        const [items] = await pool.execute(
+            `
+            SELECT
+                id,
+                gi_account_id,
+                item_type,
+                item_name,
+                purity,
+                gross_weight,
+                deduction_weight,
+                net_weight,
+                description
+
+            FROM gi_items
+
+            WHERE gi_account_id = ?
+
+            ORDER BY id ASC
+            `,
+            [id]
+        );
+
+        // 3. FETCH TRANSACTION HISTORY
+
+        const [transactions] = await pool.execute(
+            `
+            SELECT
+                id,
+                transaction_type,
+                amount,
+                principal_paid,
+                interest_paid,
+                transaction_date,
+                payment_method,
+                description
+
+            FROM gi_transactions
+
+            WHERE gi_account_id = ?
+
+            ORDER BY transaction_date ASC, id ASC
+            `,
+            [id]
+        );
+
+        // 4. FETCH INTEREST TERMS HISTORY
+
+        const [interestTerms] = await pool.execute(
+            `
+            SELECT
+                id,
+                interest_rate,
+                gi_date,
+                effective_from
+
+            FROM gi_interest_terms
+
+            WHERE gi_account_id = ?
+
+            ORDER BY effective_from ASC, id ASC
+            `,
+            [id]
+        );
+
+        // 5. CALCULATE CURRENT BALANCE
+
+        const balance = await calculateGIBalance(
+            pool,
+            {
+                id: account.gi_id,
+                principal: account.original_principal,
+                interest_rate: account.interest_rate,
+                gi_date: account.gi_date
+            },
+            new Date(),
+            transactions,
+            interestTerms
+        );
+
+        // 6. PREPARE RESPONSE
+
+        return res.status(200).json({
+
+            success: true,
+
+            account: {
+
+                ...account,
+
+                original_principal: Number(
+                    account.original_principal
+                ),
+
+                interest_rate: Number(
+                    account.interest_rate
+                ),
+
+                principal: Number(
+                    balance.principal
+                ),
+
+                interest_amount: Number(
+                    balance.interest
+                ),
+
+                total_due: Number(
+                    balance.totalDue
+                ),
+
+                customer: {
+                    name: account.customer_name,
+                    phone: account.customer_phone,
+                    address: account.customer_address,
+                    idReference: account.id_reference
+                },
+
+                items,
+
+                transactions,
+
+                interest_terms: interestTerms
+
+            }
+
+        });
+
+    } catch (error) {
+
+        console.error("Get GI Account By ID Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch GI account details."
+        });
+
+    }
+};
+// ==========================================
+// UPDATE GI ACCOUNT
+// ==========================================
+
+const updateGIAccount = async (req, res) => {
+
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid GI account ID."
+        });
+    }
+
+    const {
+        customer,
+        items,
+        principal,
+        interestRate,
+        girviDate
+    } = req.body;
+
+    // ==========================================
+    // BASIC VALIDATION
+    // ==========================================
+
+    if (
+        !customer ||
+        !customer.name ||
+        !customer.phone ||
+        !Array.isArray(items) ||
+        items.length === 0
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Customer and jewellery details are required."
+        });
+    }
+
+    const phone = String(customer.phone).trim();
+
+    if (!/^\d{10}$/.test(phone)) {
+        return res.status(400).json({
+            success: false,
+            message: "Customer phone must contain 10 digits."
+        });
+    }
+
+    // Validate jewellery items
+
+    for (const item of items) {
+
+        const grossWeight = Number(item.grossWeight);
+        const deductionWeight = Number(item.deductionWeight || 0);
+
+        if (
+            !item.itemType ||
+            !Number.isFinite(grossWeight) ||
+            !Number.isFinite(deductionWeight) ||
+            grossWeight <= 0 ||
+            deductionWeight < 0 ||
+            deductionWeight > grossWeight
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please check the jewellery item details and weights."
+            });
+        }
+    }
+
+    // Validate optional financial fields
+
+    const requestedPrincipal =
+        principal === undefined || principal === null || principal === ""
+            ? null
+            : Number(principal);
+
+    const requestedRate =
+        interestRate === undefined || interestRate === null || interestRate === ""
+            ? null
+            : Number(interestRate);
+
+    if (
+        requestedPrincipal !== null &&
+        (!Number.isFinite(requestedPrincipal) || requestedPrincipal < 0)
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Please provide a valid principal amount."
+        });
+    }
+
+    if (
+        requestedRate !== null &&
+        (!Number.isFinite(requestedRate) ||
+            requestedRate <= 0 ||
+            requestedRate > 100)
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Please provide a valid monthly interest rate."
+        });
+    }
+
+    // Validate GI date if supplied
+
+    if (
+        girviDate !== undefined &&
+        (
+            typeof girviDate !== "string" ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(girviDate)
+        )
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid GI date."
+        });
+    }
+
+    if (girviDate) {
+
+        const [year, month, day] = girviDate.split("-").map(Number);
+        const parsedDate = new Date(year, month - 1, day);
+
+        if (
+            parsedDate.getFullYear() !== year ||
+            parsedDate.getMonth() !== month - 1 ||
+            parsedDate.getDate() !== day
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid GI date."
+            });
+        }
+
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        if (parsedDate > today) {
+            return res.status(400).json({
+                success: false,
+                message: "GI date cannot be in the future."
+            });
+        }
+    }
+
+    let connection;
+
+    try {
+
+        connection = await pool.getConnection();
+
+        await connection.beginTransaction();
+
+        // ==========================================
+        // 1. LOCK ACCOUNT
+        // ==========================================
+
+        const [accounts] = await connection.query(
+            `SELECT *
+             FROM gi_accounts
+             WHERE id = ?
+             FOR UPDATE`,
+            [id]
+        );
+
+        if (accounts.length === 0) {
+            await connection.rollback();
+
+            return res.status(404).json({
+                success: false,
+                message: "GI account not found."
+            });
+        }
+
+        const account = accounts[0];
+
+        // ==========================================
+        // 2. FETCH CUSTOMER
+        // ==========================================
+
+        const [customers] = await connection.query(
+            `SELECT *
+             FROM gi_customers
+             WHERE id = ?
+             FOR UPDATE`,
+            [account.customer_id]
+        );
+
+        if (customers.length === 0) {
+            await connection.rollback();
+
+            return res.status(404).json({
+                success: false,
+                message: "GI customer not found."
+            });
+        }
+
+        // ==========================================
+        // 3. FETCH EXISTING TRANSACTIONS
+        // ==========================================
+
+        const [transactions] = await connection.query(
+            `SELECT *
+             FROM gi_transactions
+             WHERE gi_account_id = ?
+             ORDER BY transaction_date ASC, id ASC`,
+            [id]
+        );
+
+        // ==========================================
+        // 4. FETCH INTEREST TERMS
+        // ==========================================
+
+        const [interestTerms] = await connection.query(
+            `SELECT *
+             FROM gi_interest_terms
+             WHERE gi_account_id = ?
+             ORDER BY effective_from ASC, id ASC`,
+            [id]
+        );
+
+        // ==========================================
+        // 5. CHECK ACCOUNT STATUS
+        // ==========================================
+
+        const isCompleted = account.account_status === "COMPLETED";
+
+        const financialEditRequested =
+            requestedPrincipal !== null ||
+            requestedRate !== null;
+
+        if (isCompleted && financialEditRequested) {
+
+            await connection.rollback();
+
+            return res.status(400).json({
+                success: false,
+                message: "Financial details cannot be changed for completed GI accounts."
+            });
+        }
+
+        // ==========================================
+        // 6. CHECK GI DATE CORRECTION
+        // ==========================================
+
+        const dateChanged =
+            girviDate &&
+            normalizeDateOnly(account.gi_date) !== girviDate;
+
+        if (dateChanged) {
+
+            const hasFinancialActivity = transactions.some(
+                transaction =>
+                    transaction.transaction_type !== "DISBURSEMENT"
+            );
+
+            if (
+                hasFinancialActivity ||
+                transactions.length !== 1 ||
+                interestTerms.length !== 1
+            ) {
+                await connection.rollback();
+
+                return res.status(400).json({
+                    success: false,
+                    message: "GI date cannot be changed after financial activity or interest-rate changes."
+                });
+            }
+
+            // Correct original GI date and initial disbursement date.
+            // This is allowed only before any financial activity.
+
+            await connection.query(
+                `UPDATE gi_accounts
+                 SET gi_date = ?
+                 WHERE id = ?`,
+                [girviDate, id]
+            );
+
+            await connection.query(
+                `UPDATE gi_interest_terms
+                 SET gi_date = ?,
+                     effective_from = ?
+                 WHERE id = ?`,
+                [
+                    girviDate,
+                    `${girviDate} 00:00:00`,
+                    interestTerms[0].id
+                ]
+            );
+
+            await connection.query(
+                `UPDATE gi_transactions
+                 SET transaction_date = ?
+                 WHERE id = ?`,
+                [
+                    `${girviDate} 00:00:00`,
+                    transactions[0].id
+                ]
+            );
+
+            account.gi_date = girviDate;
+
+            interestTerms[0].gi_date = girviDate;
+            interestTerms[0].effective_from =
+                `${girviDate} 00:00:00`;
+
+            transactions[0].transaction_date =
+                `${girviDate} 00:00:00`;
+        }
+
+        // ==========================================
+        // 7. CALCULATE CURRENT BALANCE
+        // ==========================================
+
+        const now = new Date();
+
+        const currentBalance = await calculateGIBalance(
+            connection,
+            {
+                id,
+                principal: account.principal,
+                interest_rate: account.interest_rate,
+                gi_date: account.gi_date
+            },
+            now,
+            transactions,
+            interestTerms
+        );
+
+        // ==========================================
+        // 8. UPDATE CUSTOMER DETAILS
+        // ==========================================
+
+        await connection.query(
+            `UPDATE gi_customers
+             SET name = ?,
+                 phone = ?,
+                 address = ?,
+                 id_reference = ?
+             WHERE id = ?`,
+            [
+                customer.name.trim(),
+                phone,
+                customer.address || null,
+                customer.idReference || null,
+                account.customer_id
+            ]
+        );
+
+        // ==========================================
+        // 9. UPDATE JEWELLERY ITEMS
+        // ==========================================
+
+        await connection.query(
+            `DELETE FROM gi_items
+             WHERE gi_account_id = ?`,
+            [id]
+        );
+
+        for (const item of items) {
+
+            const grossWeight = Number(item.grossWeight);
+            const deductionWeight = Number(item.deductionWeight || 0);
+
+            const netWeight = Number(
+                (grossWeight - deductionWeight).toFixed(3)
+            );
+
+            await connection.query(
+                `INSERT INTO gi_items
+                 (
+                    gi_account_id,
+                    item_type,
+                    item_name,
+                    purity,
+                    gross_weight,
+                    deduction_weight,
+                    net_weight,
+                    description
+                 )
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    id,
+                    item.itemType,
+                    item.itemName || null,
+                    item.purity || null,
+                    grossWeight,
+                    deductionWeight,
+                    netWeight,
+                    item.description || null
+                ]
+            );
+        }
+
+        // ==========================================
+        // 10. PRINCIPAL ADJUSTMENT
+        // ==========================================
+
+        let principalAdjustment = 0;
+
+        if (
+            !isCompleted &&
+            requestedPrincipal !== null
+        ) {
+
+            principalAdjustment = Number(
+                (
+                    requestedPrincipal -
+                    Number(currentBalance.principal)
+                ).toFixed(2)
+            );
+
+            if (principalAdjustment < 0) {
+
+                const decreaseAmount = Math.abs(
+                    principalAdjustment
+                );
+
+                if (decreaseAmount > currentBalance.principal + 0.001) {
+
+                    await connection.rollback();
+
+                    return res.status(400).json({
+                        success: false,
+                        message: "Principal cannot be reduced below zero."
+                    });
+                }
+            }
+
+            if (Math.abs(principalAdjustment) >= 0.01) {
+
+                const principalPaid = -principalAdjustment;
+
+                await connection.query(
+                    `INSERT INTO gi_transactions
+                     (
+                        gi_account_id,
+                        transaction_type,
+                        amount,
+                        transaction_date,
+                        payment_method,
+                        description,
+                        principal_paid,
+                        interest_paid
+                     )
+                     VALUES (?, 'ADJUSTMENT', ?, NOW(), 'ADJUSTMENT', ?, ?, 0)`,
+                    [
+                        id,
+                        Math.abs(principalAdjustment),
+                        principalAdjustment > 0
+                            ? "Principal increased through account edit"
+                            : "Principal reduced through account edit",
+                        principalPaid
+                    ]
+                );
+            }
+        }
+
+        // ==========================================
+        // 11. UPDATE INTEREST RATE
+        // ==========================================
+
+        if (
+            !isCompleted &&
+            requestedRate !== null &&
+            Number(requestedRate) !== Number(account.interest_rate)
+        ) {
+
+            // New interest rate applies prospectively.
+            // Previously accrued interest is preserved.
+
+            await connection.query(
+                `INSERT INTO gi_interest_terms
+                 (
+                    gi_account_id,
+                    interest_rate,
+                    gi_date,
+                    effective_from
+                 )
+                 VALUES (?, ?, ?, NOW())`,
+                [
+                    id,
+                    requestedRate,
+                    account.gi_date
+                ]
+            );
+
+            await connection.query(
+                `UPDATE gi_accounts
+                 SET interest_rate = ?
+                 WHERE id = ?`,
+                [requestedRate, id]
+            );
+        }
+
+        // ==========================================
+        // 12. COMMIT
+        // ==========================================
+
+        await connection.commit();
+
+        return res.status(200).json({
+
+            success: true,
+
+            message: "GI account updated successfully.",
+
+            gi: {
+                id,
+                gi_number: account.gi_number,
+                customer_id: account.customer_id,
+                principal_adjustment: principalAdjustment,
+                interest_rate: requestedRate ?? Number(account.interest_rate),
+                gi_date: girviDate || account.gi_date,
+                account_status: account.account_status
+            }
+
+        });
+
+    } catch (error) {
+
+        if (connection) {
+            await connection.rollback();
+        }
+
+        console.error("Update GI Account Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update GI account."
+        });
+
+    } finally {
+
+        if (connection) {
+            connection.release();
+        }
+    }
 };
 
+// ==========================================
+// DELETE GI ACCOUNT
+// CAPTCHA PROTECTED
+// ==========================================
+
+const deleteGIAccount = async (req, res) => {
+
+    const id = Number(req.params.id);
+
+    const {
+        captchaToken,
+        captchaAnswer
+    } = req.body;
+
+    // ==========================================
+    // 1. VALIDATE ACCOUNT ID
+    // ==========================================
+
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid GI account ID."
+        });
+    }
+
+    // ==========================================
+    // 2. VERIFY CAPTCHA
+    // ==========================================
+
+    const captchaValid = verifyDeleteCaptcha({
+        token: captchaToken,
+        answer: captchaAnswer
+    });
+
+    if (!captchaValid) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid or expired CAPTCHA. Please try again."
+        });
+    }
+
+    let connection;
+
+    try {
+
+        connection = await pool.getConnection();
+
+        await connection.beginTransaction();
+
+        // ==========================================
+        // 3. LOCK GI ACCOUNT
+        // ==========================================
+
+        const [accounts] = await connection.query(
+            `SELECT id, account_status
+             FROM gi_accounts
+             WHERE id = ?
+             FOR UPDATE`,
+            [id]
+        );
+
+        if (accounts.length === 0) {
+
+            await connection.rollback();
+
+            return res.status(404).json({
+                success: false,
+                message: "GI account not found."
+            });
+        }
+
+        // Only completed accounts can be deleted.
+
+        if (accounts[0].account_status !== "COMPLETED") {
+
+            await connection.rollback();
+
+            return res.status(400).json({
+                success: false,
+                message: "Only completed GI accounts can be deleted."
+            });
+        }
+
+        // ==========================================
+        // 4. DELETE JEWELLERY ITEMS
+        // ==========================================
+
+        await connection.query(
+            `DELETE FROM gi_items
+             WHERE gi_account_id = ?`,
+            [id]
+        );
+
+        // ==========================================
+        // 5. DELETE TRANSACTION HISTORY
+        // ==========================================
+
+        await connection.query(
+            `DELETE FROM gi_transactions
+             WHERE gi_account_id = ?`,
+            [id]
+        );
+
+        // ==========================================
+        // 6. DELETE GI ACCOUNT
+        // ==========================================
+
+        await connection.query(
+            `DELETE FROM gi_accounts
+             WHERE id = ?`,
+            [id]
+        );
+
+        // gi_interest_terms are deleted automatically
+        // through the account's ON DELETE CASCADE foreign key.
+
+        await connection.commit();
+
+        return res.status(200).json({
+            success: true,
+            message: "Selected GI account and its records deleted successfully."
+        });
+
+    } catch (error) {
+
+        if (connection) {
+            await connection.rollback();
+        }
+
+        console.error("Delete GI Account Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to delete GI account."
+        });
+
+    } finally {
+
+        if (connection) {
+            connection.release();
+        }
+    }
+};
 module.exports = {
     createGI,
     getAllGICustomers,
     recordGIPayment,
     getGIHistory,
     getGIStatistics,
+    getGIAccountById,
+    updateGIAccount,
     deleteGIAccount
 };

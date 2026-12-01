@@ -4,6 +4,16 @@ import "./GICustomer.css";
 import { apiFetch } from "../utils/api.js";
 import "./GICustomer.css";
 
+const makeEditGIItem = () => ({
+    id: Date.now() + Math.random(),
+    itemType: "Gold",
+    itemName: "",
+    purity: "",
+    grossWeight: "",
+    deductionWeight: "0",
+    description: ""
+});
+
 function GICustomer() {
     const [search, setSearch] = useState("");
     const [activeFilter, setActiveFilter] = useState("ALL");
@@ -35,6 +45,18 @@ function GICustomer() {
     );
     const [paymentMethod, setPaymentMethod] = useState("CASH");
     const [paymentDescription, setPaymentDescription] = useState("");
+    // ==========================================
+    // EDIT GI ACCOUNT
+    // ==========================================
+
+    const [editGI, setEditGI] = useState(null);
+    const [editForm, setEditForm] = useState(null);
+
+    const [editLoading, setEditLoading] = useState(false);
+    const [editSaving, setEditSaving] = useState(false);
+    const [editError, setEditError] = useState("");
+    const [editSuccess, setEditSuccess] = useState("");
+
 
     const getTodayDate = () => {
         const today = new Date();
@@ -86,6 +108,245 @@ function GICustomer() {
 
         } finally {
             setLoading(false);
+        }
+    };
+    // ==========================================
+    // LOAD GI ACCOUNT FOR EDITING
+    // ==========================================
+
+    const openEditGI = async (customer) => {
+        try {
+            setEditLoading(true);
+            setEditError("");
+            setEditSuccess("");
+            setEditGI(customer);
+            setEditForm(null);
+
+            const response = await apiFetch(`/gi/${customer.gi_id}`);
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(
+                    data.message || "Unable to load GI account details."
+                );
+            }
+
+            const account = data.account;
+
+            if (!account) {
+                throw new Error("GI account details not found.");
+            }
+
+            setEditForm({
+                customer: {
+                    name: account.customer?.name || "",
+                    phone: account.customer?.phone || "",
+                    address: account.customer?.address || "",
+                    idReference: account.customer?.id_reference || ""
+                },
+
+                items: (account.items || []).map((item) => ({
+                    id: item.id || Date.now() + Math.random(),
+                    itemType: item.item_type || "Gold",
+                    itemName: item.item_name || "",
+                    purity: item.purity || "",
+                    grossWeight: String(item.gross_weight ?? ""),
+                    deductionWeight: String(item.deduction_weight ?? "0"),
+                    description: item.description || ""
+                })),
+
+                // This is the CURRENT outstanding principal,
+                // not the original loan amount.
+                principal: String(account.principal ?? ""),
+
+                interestRate: String(account.interest_rate ?? "3"),
+
+                girviDate: account.gi_date
+                    ? String(account.gi_date).slice(0, 10)
+                    : "",
+
+                accountStatus: account.account_status
+            });
+
+        } catch (error) {
+            console.error("Load GI Edit Error:", error);
+
+            setEditError(
+                error.message || "Unable to load account details."
+            );
+
+        } finally {
+            setEditLoading(false);
+        }
+    };
+
+    // ==========================================
+    // UPDATE EDIT FORM
+    // ==========================================
+
+    const updateEditCustomer = (field, value) => {
+        setEditForm((old) => ({
+            ...old,
+            customer: {
+                ...old.customer,
+                [field]: value
+            }
+        }));
+    };
+
+    const updateEditItem = (id, field, value) => {
+        setEditForm((old) => ({
+            ...old,
+            items: old.items.map((item) =>
+                item.id === id
+                    ? { ...item, [field]: value }
+                    : item
+            )
+        }));
+    };
+
+    const addEditItem = () => {
+        setEditForm((old) => ({
+            ...old,
+            items: [...old.items, makeEditGIItem()]
+        }));
+    };
+
+    const removeEditItem = (id) => {
+        setEditForm((old) => ({
+            ...old,
+            items: old.items.length > 1
+                ? old.items.filter((item) => item.id !== id)
+                : old.items
+        }));
+    };
+    // ==========================================
+    // SAVE EDITED GI ACCOUNT
+    // ==========================================
+
+    const handleEditGISubmit = async (e) => {
+        e.preventDefault();
+
+        if (!editGI || !editForm || editSaving) return;
+
+        setEditError("");
+        setEditSuccess("");
+
+        const { customer, items } = editForm;
+
+        // Customer validation
+        if (!customer.name.trim()) {
+            setEditError("Please enter customer name.");
+            return;
+        }
+
+        if (!/^\d{10}$/.test(customer.phone)) {
+            setEditError("Please enter a valid 10-digit mobile number.");
+            return;
+        }
+
+        // Item validation
+        if (!items.length) {
+            setEditError("At least one jewellery item is required.");
+            return;
+        }
+
+        for (const item of items) {
+            if (!item.grossWeight || Number(item.grossWeight) <= 0) {
+                setEditError("Please enter valid gross weight for all items.");
+                return;
+            }
+
+            if (
+                Number(item.deductionWeight || 0) < 0 ||
+                Number(item.deductionWeight || 0) >
+                Number(item.grossWeight)
+            ) {
+                setEditError(
+                    "Deduction weight cannot exceed gross weight."
+                );
+                return;
+            }
+        }
+
+        const requestData = {
+            customer: {
+                name: customer.name.trim(),
+                phone: customer.phone,
+                address: customer.address,
+                idReference: customer.idReference
+            },
+
+            items: items.map((item) => ({
+                itemType: item.itemType,
+                itemName: item.itemName,
+                purity: item.purity,
+                grossWeight: Number(item.grossWeight),
+                deductionWeight: Number(item.deductionWeight || 0),
+                description: item.description
+            }))
+        };
+
+        // Financial fields are editable only for ACTIVE accounts.
+        if (editForm.accountStatus === "ACTIVE") {
+
+            if (!editForm.principal || Number(editForm.principal) <= 0) {
+                setEditError("Please enter a valid outstanding principal.");
+                return;
+            }
+
+            if (
+                !editForm.interestRate ||
+                Number(editForm.interestRate) <= 0
+            ) {
+                setEditError("Please select a valid interest rate.");
+                return;
+            }
+
+            if (!editForm.girviDate) {
+                setEditError("Please select GI date.");
+                return;
+            }
+
+            requestData.principal = Number(editForm.principal);
+            requestData.interestRate = Number(editForm.interestRate);
+            requestData.girviDate = editForm.girviDate;
+        }
+
+        try {
+            setEditSaving(true);
+
+            const response = await apiFetch(`/gi/${editGI.gi_id}`, {
+                method: "PUT",
+                body: JSON.stringify(requestData)
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(
+                    data.message || "Unable to update GI account."
+                );
+            }
+
+            setEditSuccess("GI account updated successfully!");
+
+            await fetchCustomers();
+
+            setEditGI(null);
+            setEditForm(null);
+
+            window.alert("GI account updated successfully!");
+
+        } catch (error) {
+            console.error("Update GI Error:", error);
+
+            setEditError(
+                error.message || "Unable to update GI account."
+            );
+
+        } finally {
+            setEditSaving(false);
         }
     };
 
@@ -527,6 +788,13 @@ function GICustomer() {
                                                     onClick={() => setViewCustomer(customer)}
                                                 >
                                                     View
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="gi-payment-button"
+                                                    onClick={() => openEditGI(customer)}
+                                                >
+                                                    Edit
                                                 </button>
 
                                                 {customer.account_status === "ACTIVE" && (

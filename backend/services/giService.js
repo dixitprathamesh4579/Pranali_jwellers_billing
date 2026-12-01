@@ -149,35 +149,111 @@ const calculateGIInterest = (
 // NO DATABASE QUERY REQUIRED
 // ==========================================
 
+// ==========================================
+// CALCULATE BALANCE FROM TRANSACTIONS
+// SUPPORTS HISTORICAL INTEREST TERMS
+// AND PRINCIPAL ADJUSTMENTS
+// ==========================================
+
 const calculateGIBalanceFromTransactions = (
     account,
     transactions,
-    asOfDate = new Date()
+    asOfDate = new Date(),
+    interestTerms = []
 ) => {
 
     let principal = Number(account.principal);
 
     let outstandingInterest = 0;
 
-    let principalStartDate = toDateOnly(account.gi_date);
+    const sortedTransactions = [...transactions].sort(
+        (a, b) =>
+            new Date(a.transaction_date) -
+            new Date(b.transaction_date) ||
+            Number(a.id) - Number(b.id)
+    );
+
+    const sortedTerms = [...interestTerms].sort(
+        (a, b) =>
+            new Date(a.effective_from) -
+            new Date(b.effective_from) ||
+            Number(a.id) - Number(b.id)
+    );
+
+    const initialTerm = sortedTerms[0] || {
+        interest_rate: account.interest_rate,
+        gi_date: account.gi_date
+    };
+
+    let activeRate = Number(initialTerm.interest_rate);
+
+    let principalStartDate = toDateOnly(
+        initialTerm.gi_date || account.gi_date
+    );
 
     let accruedInterestSoFar = 0;
 
-    for (const transaction of transactions) {
+    const finalTimestamp = new Date(asOfDate).getTime();
 
-        if (transaction.transaction_type === "DISBURSEMENT") {
-            continue;
+    const events = [];
+
+    // Add interest-term events
+    sortedTerms.forEach(term => {
+
+        events.push({
+            eventType: "TERM",
+            timestamp: new Date(term.effective_from).getTime(),
+            data: term
+        });
+
+    });
+
+    // Add transaction events
+    sortedTransactions.forEach(transaction => {
+
+        events.push({
+            eventType: "TRANSACTION",
+            timestamp: new Date(
+                transaction.transaction_date
+            ).getTime(),
+            data: transaction
+        });
+
+    });
+
+    // Process events chronologically
+    events.sort((a, b) => {
+
+        if (a.timestamp !== b.timestamp) {
+            return a.timestamp - b.timestamp;
         }
 
-        const transactionDate = toDateOnly(
-            transaction.transaction_date
-        );
+        // Apply term changes before transactions
+        if (a.eventType !== b.eventType) {
+            return a.eventType === "TERM" ? -1 : 1;
+        }
 
+        return Number(a.data.id || 0) -
+            Number(b.data.id || 0);
+
+    });
+
+    for (const event of events) {
+
+        if (event.timestamp > finalTimestamp) {
+            break;
+        }
+
+        const eventDate = new Date(event.timestamp);
+
+        const eventDateOnly = toDateOnly(eventDate);
+
+        // Calculate interest using currently active terms
         const cumulativeInterest = calculateGIInterest(
             principal,
-            account.interest_rate,
+            activeRate,
             principalStartDate,
-            transactionDate
+            eventDateOnly
         ).interest;
 
         const newInterest = Math.max(
@@ -189,6 +265,40 @@ const calculateGIBalanceFromTransactions = (
 
         accruedInterestSoFar = cumulativeInterest;
 
+        // ======================================
+        // INTEREST TERM CHANGE
+        // ======================================
+
+        if (event.eventType === "TERM") {
+
+            const term = event.data;
+
+            activeRate = Number(term.interest_rate);
+
+            // New interest terms apply prospectively.
+            principalStartDate = eventDateOnly;
+
+            accruedInterestSoFar = 0;
+
+            continue;
+        }
+
+        const transaction = event.data;
+
+        // ======================================
+        // DISBURSEMENT
+        // ======================================
+
+        if (
+            transaction.transaction_type === "DISBURSEMENT"
+        ) {
+            continue;
+        }
+
+        // ======================================
+        // INTEREST PAYMENT
+        // ======================================
+
         const interestPaid = Number(
             transaction.interest_paid || 0
         );
@@ -198,30 +308,40 @@ const calculateGIBalanceFromTransactions = (
             outstandingInterest - interestPaid
         );
 
+        // ======================================
+        // PRINCIPAL PAYMENT / ADJUSTMENT
+        // ======================================
+
         const principalPaid = Number(
             transaction.principal_paid || 0
         );
 
-        principal = Math.max(
-            0,
-            Number((principal - principalPaid).toFixed(2))
-        );
+        if (principalPaid !== 0) {
 
-        if (principalPaid > 0) {
+            principal = Number(
+                (principal - principalPaid).toFixed(2)
+            );
 
-            principalStartDate = transactionDate;
+            principal = Math.max(0, principal);
+
+            // Restart interest calculation after
+            // principal changes.
+            principalStartDate = eventDateOnly;
 
             accruedInterestSoFar = 0;
         }
+
     }
 
-    // Calculate interest up to requested date.
+    // ======================================
+    // CALCULATE INTEREST UP TO FINAL DATE
+    // ======================================
 
     const finalDate = toDateOnly(asOfDate);
 
     const finalCumulativeInterest = calculateGIInterest(
         principal,
-        account.interest_rate,
+        activeRate,
         principalStartDate,
         finalDate
     ).interest;
@@ -246,8 +366,8 @@ const calculateGIBalanceFromTransactions = (
             (principal + outstandingInterest).toFixed(2)
         )
     };
-};
 
+};
 
 // ==========================================
 // CALCULATE GI OUTSTANDING BALANCE
@@ -257,18 +377,19 @@ const calculateGIBalance = async (
     connection,
     account,
     asOfDate = new Date(),
-    preloadedTransactions = null
+    preloadedTransactions = null,
+    preloadedTerms = null
 ) => {
 
     let transactions = preloadedTransactions;
+    let interestTerms = preloadedTerms;
 
-    // Fetch transactions only when they haven't
-    // already been provided by the caller.
-
+    // Fetch transactions if not preloaded
     if (!Array.isArray(transactions)) {
 
         const [rows] = await connection.execute(
             `SELECT
+                id,
                 transaction_type,
                 transaction_date,
                 principal_paid,
@@ -285,13 +406,35 @@ const calculateGIBalance = async (
         transactions = rows;
     }
 
+    // Fetch historical interest terms if not preloaded
+    if (!Array.isArray(interestTerms)) {
+
+        const [rows] = await connection.execute(
+            `SELECT
+                id,
+                interest_rate,
+                gi_date,
+                effective_from
+
+             FROM gi_interest_terms
+
+             WHERE gi_account_id = ?
+
+             ORDER BY effective_from ASC, id ASC`,
+            [account.id]
+        );
+
+        interestTerms = rows;
+    }
+
     return calculateGIBalanceFromTransactions(
         account,
         transactions,
-        asOfDate
+        asOfDate,
+        interestTerms
     );
-};
 
+};
 
 // ==========================================
 // EXPORT FUNCTIONS
