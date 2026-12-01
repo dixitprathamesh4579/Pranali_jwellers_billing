@@ -93,6 +93,7 @@ function GICustomer() {
             );
 
             const data = await response.json();
+            console.log("GI CUSTOMERS REFRESH RESPONSE:", data.customers);
 
             if (!response.ok || !data.success) {
                 throw new Error(
@@ -569,6 +570,7 @@ function GICustomer() {
                 body: JSON.stringify(paymentData)
             });
             const data = await response.json();
+            console.log("GI PAYMENT RESPONSE:", data);  
 
             if (!response.ok || !data.success) {
                 throw new Error(data.message || "Payment failed.");
