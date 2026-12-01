@@ -26,6 +26,7 @@ const initialData = {
     active: 0,
     completed: 0,
     bills: [],
+    latestGI: [],
 };
 
 
@@ -109,14 +110,29 @@ export default function DashboardPage({ onNavigate }) {
                     0
                 );
 
+                // Sort active GI accounts by latest creation date
+                const latestGI = [...activeCustomers]
+                    .sort((a, b) => {
+                        const dateA = new Date(
+                            a.created_at || a.createdAt || a.girvi_date || 0
+                        ).getTime();
+
+                        const dateB = new Date(
+                            b.created_at || b.createdAt || b.girvi_date || 0
+                        ).getTime();
+
+                        return dateB - dateA;
+                    })
+                    .slice(0, 5);
+
                 setData({
                     sales: totalSales,
                     customers: customers.length,
                     active: activeCustomers.length,
                     completed: completedCustomers.length,
                     bills: bills.slice(0, 5),
+                    latestGI,
                 });
-
             } catch (err) {
                 if (live) {
                     setError(err.message);
@@ -172,55 +188,120 @@ export default function DashboardPage({ onNavigate }) {
     ];
 
 
-    // ==========================================
-    // SHOP MODULES
-    // ==========================================
+    {/* ----------------------------------
+    LATEST 5 GI ACCOUNTS
+---------------------------------- */}
 
-    const modules = [
-        {
-            name: "New SH Bill",
-            icon: "＋",
-            description: "Create sales invoices",
-            color: "gold",
-        },
-        {
-            name: "SH Customers",
-            icon: "♙",
-            description: "Manage sales customers",
-            color: "mint",
-        },
-        {
-            name: "New GI",
-            icon: "◇",
-            description: "Register pledged jewellery",
-            color: "peach",
-        },
-        {
-            name: "GI Customers",
-            icon: "♧",
-            description: "Manage active accounts",
-            color: "lavender",
-        },
-        {
-            name: "GI History",
-            icon: "◷",
-            description: "Completed Girvi records",
-            color: "gold",
-        },
-        {
-            name: "GI Statistics",
-            icon: "▥",
-            description: "Monthly investment insights",
-            color: "mint",
-        },
-        {
-            name: "WhatsApp Chats",
-            icon: "☏",
-            description: "Manage WhatsApp conversations",
-            color: "peach",
-        },
-    ];
+    <section className="surface-card latest-gi-card">
 
+        <div className="section-head">
+
+            <div>
+                <span className="eyebrow">
+                    RECENT ACTIVITY
+                </span>
+
+                <h2>Latest 5 Girvi Accounts</h2>
+            </div>
+
+            <button
+                className="text-action"
+                onClick={() => onNavigate("GI Customers")}
+            >
+                View all accounts ↗
+            </button>
+
+        </div>
+
+        <div className="table-scroll">
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>GI Number</th>
+                        <th>Customer</th>
+                        <th>Mobile</th>
+                        <th>Principal</th>
+                        <th>Girvi Date</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {loading ? (
+
+                        <tr>
+                            <td colSpan="5">
+                                Loading GI accounts…
+                            </td>
+                        </tr>
+
+                    ) : data.latestGI.length > 0 ? (
+
+                        data.latestGI.map((account, index) => (
+
+                            <tr key={account.id || account.gi_number || index}>
+
+                                <td className="strong-cell">
+                                    {account.gi_number ||
+                                        account.giNumber ||
+                                        account.account_number ||
+                                        "—"}
+                                </td>
+
+                                <td>
+                                    {account.customer_name ||
+                                        account.customerName ||
+                                        account.name ||
+                                        "—"}
+                                </td>
+
+                                <td>
+                                    {account.phone ||
+                                        account.mobile ||
+                                        account.customer_phone ||
+                                        "—"}
+                                </td>
+
+                                <td>
+                                    {money(
+                                        account.principal_amount ||
+                                        account.principal ||
+                                        account.loan_amount ||
+                                        0
+                                    )}
+                                </td>
+
+                                <td>
+                                    {account.girvi_date
+                                        ? new Date(
+                                            account.girvi_date
+                                        ).toLocaleDateString("en-IN")
+                                        : "—"}
+                                </td>
+
+                            </tr>
+
+                        ))
+
+                    ) : (
+
+                        <tr>
+                            <td colSpan="5">
+                                No active Girvi accounts available.
+                            </td>
+                        </tr>
+
+                    )}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </section>
 
     // ==========================================
     // QUICK ACTIONS
