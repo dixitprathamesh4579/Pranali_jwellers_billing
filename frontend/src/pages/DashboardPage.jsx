@@ -160,24 +160,21 @@ export default function DashboardPage({ onNavigate }) {
                     .sort((a, b) => {
 
                         const dateA = new Date(
-                            a.created_at ||
-                            a.createdAt ||
-                            a.girvi_date ||
-                            0
+                            (a.gi_date || a.girvi_date || a.created_at || 0)
+                                .toString()
+                                .slice(0, 10) + "T00:00:00"
                         ).getTime();
 
                         const dateB = new Date(
-                            b.created_at ||
-                            b.createdAt ||
-                            b.girvi_date ||
-                            0
+                            (b.gi_date || b.girvi_date || b.created_at || 0)
+                                .toString()
+                                .slice(0, 10) + "T00:00:00"
                         ).getTime();
 
                         return dateB - dateA;
 
                     })
                     .slice(0, 5);
-
 
                 // ----------------------------------
                 // UPDATE DASHBOARD
@@ -600,13 +597,12 @@ export default function DashboardPage({ onNavigate }) {
                                             </td>
 
                                             <td>
-
-                                                {account.girvi_date
+                                                {(account.gi_date || account.girvi_date)
                                                     ? new Date(
-                                                        account.girvi_date
+                                                        (account.gi_date || account.girvi_date).toString().slice(0, 10) +
+                                                        "T00:00:00"
                                                     ).toLocaleDateString("en-IN")
                                                     : "—"}
-
                                             </td>
 
                                         </tr>
