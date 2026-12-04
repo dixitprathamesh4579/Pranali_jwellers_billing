@@ -197,7 +197,10 @@ const calculateGIBalanceFromTransactions = (
     const events = [];
 
     // Add interest-term events
-    sortedTerms.forEach(term => {
+    // Initial term is already initialized above.
+    // Only process subsequent interest-rate changes.
+
+    sortedTerms.slice(1).forEach(term => {
 
         events.push({
             eventType: "TERM",
