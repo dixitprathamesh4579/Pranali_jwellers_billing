@@ -127,13 +127,12 @@ const calculateGIInterest = (
 
     let interest = completedMonths * monthlyInterest;
 
-    if (remainingDays >= 1 && remainingDays <= 15) {
-
+    if (remainingDays > 0 && remainingDays < 15) {
         interest += monthlyInterest / 2;
-
-    } else if (remainingDays > 15) {
-
+    } else if (remainingDays >= 15) {
         interest += monthlyInterest;
+    } else if (completedMonths === 0) {
+        interest += monthlyInterest / 2;
     }
 
     return {
