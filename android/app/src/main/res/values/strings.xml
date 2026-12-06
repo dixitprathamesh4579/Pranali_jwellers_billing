@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Pranali Jewellers</string>
+    <string name="title_activity_main">Pranali Jewellers</string>
+    <string name="package_name">com.pranali.jewellers</string>
+    <string name="custom_url_scheme">com.pranali.jewellers</string>
+</resources>
