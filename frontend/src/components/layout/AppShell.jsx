@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
+import { App as CapacitorApp } from "@capacitor/app";
 import Topbar from "./Topbar.jsx";
 import MobileNav from "./MobileNav.jsx";
 import DashboardPage from "../../pages/DashboardPage.jsx";
@@ -26,9 +27,63 @@ const pageTitles = {
 
 export default function AppShell({ user, onLogout }) {
   const [active, setActive] = useState("Overview");
+
+  const navigationStack = useRef(["Overview"]);
+
   const navigate = (name) => {
+    if (!name || name === active) return;
+
+    navigationStack.current = [
+      ...navigationStack.current,
+      name,
+    ];
+
     setActive(name);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    useEffect(() => {
+      let backButtonListener;
+
+      const setupBackButton = async () => {
+        backButtonListener = await CapacitorApp.addListener(
+          "backButton",
+          () => {
+            const stack = navigationStack.current;
+
+            // Previous module exists
+            if (stack.length > 1) {
+              stack.pop();
+
+              const previousPage =
+                stack[stack.length - 1];
+
+              setActive(previousPage);
+
+              window.scrollTo({
+                top: 0,
+                behavior: "smooth",
+              });
+
+              return;
+            }
+
+            // Exit only when already on Dashboard
+            CapacitorApp.exitApp();
+          }
+        );
+      };
+
+      setupBackButton();
+
+      return () => {
+        if (backButtonListener) {
+          backButtonListener.remove();
+        }
+      };
+    }, []);
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
   const content = {
@@ -39,7 +94,7 @@ export default function AppShell({ user, onLogout }) {
     "GI Customers": <GICustomer />,
     "GI History": <GIHistory />,
     "GI Statistics": <GIStatistics />,
-    "DailyAccounts": <DailyAccounts />,  
+    "DailyAccounts": <DailyAccounts />,
     "WhatsApp Chats": <WhatsAppChats />,
     More: <MorePage onNavigate={navigate} onLogout={onLogout} user={user} />,
   }[active];
@@ -52,7 +107,7 @@ export default function AppShell({ user, onLogout }) {
           {[
             ["Overview", "⌂"], ["New SH Bill", "＋"], ["SH Customers", "♙"],
             ["New GI", "◇"], ["GI Customers", "♧"], ["GI History", "◷"],
-            ["GI Statistics", "▥"],["DailyAccounts", "✎"], ["WhatsApp Chats", "☏"],
+            ["GI Statistics", "▥"], ["DailyAccounts", "✎"], ["WhatsApp Chats", "☏"],
           ].map(([name, icon]) => (
             <button key={name} className={active === name ? "desktop-nav-item active" : "desktop-nav-item"} onClick={() => navigate(name)}>
               <span>{icon}</span>{name}
@@ -60,7 +115,7 @@ export default function AppShell({ user, onLogout }) {
           ))}
         </nav>
         <main className={`page-stage ${active === "Overview" ? "overview-stage" : "module-stage"}`}>
-        
+
           <div className="module-host">{content}</div>
         </main>
         <MobileNav active={active} onNavigate={navigate} />

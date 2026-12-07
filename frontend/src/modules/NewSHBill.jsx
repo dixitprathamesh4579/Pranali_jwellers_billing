@@ -21,6 +21,34 @@ const pdfWorkerInstance = new PdfWorker();
 
 pdfjsLib.GlobalWorkerOptions.workerPort = pdfWorkerInstance;
 
+const blobToBase64 = (blob) => {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+
+        reader.onloadend = () => {
+            if (typeof reader.result !== "string") {
+                reject(new Error("Unable to convert PDF to Base64."));
+                return;
+            }
+
+            const base64 = reader.result.split(",")[1];
+
+            if (!base64) {
+                reject(new Error("PDF Base64 conversion failed."));
+                return;
+            }
+
+            resolve(base64);
+        };
+
+        reader.onerror = () => {
+            reject(new Error("Unable to read PDF file."));
+        };
+
+        reader.readAsDataURL(blob);
+    });
+};
+
 // ---------------- CREATE ITEM ----------------
 
 const makeItem = () => ({
