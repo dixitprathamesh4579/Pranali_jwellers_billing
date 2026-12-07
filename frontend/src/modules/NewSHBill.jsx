@@ -7,11 +7,19 @@ import bisHallmarkLogo from "../assets/bis-hallmark-logo.png?inline";
 
 import "./NewSHBill.css";
 
-import BillPageHeading from "../components/BillPageHeading.jsx";
 import BillFooter from "../components/BillFooter.jsx";
 import BillSummary from "../components/BillSummary.jsx";
-
+import { Filesystem, Directory } from "@capacitor/filesystem";
+import { Share } from "@capacitor/share";
+import { Capacitor } from "@capacitor/core";
 import { apiFetch } from "../utils/api.js";
+import * as pdfjsLib from "pdfjs-dist";
+import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
+
+// Initialize PDF.js worker once, outside the component.
+const pdfWorkerInstance = new PdfWorker();
+
+pdfjsLib.GlobalWorkerOptions.workerPort = pdfWorkerInstance;
 
 // ---------------- CREATE ITEM ----------------
 
@@ -336,7 +344,7 @@ export default function NewSHBill({ onNavigate }) {
             return "Please enter customer name.";
         }
 
-       
+
         if (!billDate) {
             return "Please select bill date.";
         }
@@ -1304,6 +1312,10 @@ export default function NewSHBill({ onNavigate }) {
     // PREVIEW PDF
     // ============================================================
 
+    const previewCanvasRef = useRef(null);
+
+    const [previewRenderError, setPreviewRenderError] = useState("");
+
     const previewPDF = () => {
         const error = validateForPdf();
 
@@ -1313,61 +1325,308 @@ export default function NewSHBill({ onNavigate }) {
             return;
         }
 
-        const pdfBlob = createInvoicePDF(
-            billNumberRef.current || billNumber
-        ).output("blob");
+        try {
+            const pdfBlob = createInvoicePDF(
+                billNumberRef.current || billNumber
+            ).output("blob");
 
-        previewBlobRef.current = pdfBlob;
+            previewBlobRef.current = pdfBlob;
 
-        const url = URL.createObjectURL(pdfBlob);
+            const url = URL.createObjectURL(pdfBlob);
 
-        setPreviewUrl((old) => {
-            if (old) URL.revokeObjectURL(old);
-            return url;
-        });
+            setPreviewUrl((old) => {
+                if (old) URL.revokeObjectURL(old);
+                return url;
+            });
 
-        setPreviewOpen(true);
+            // Clear previous rendering errors before retrying.
+            setPreviewRenderError("");
 
-        setNotice("PDF preview ready.");
-        setNoticeType("success");
+            setPreviewOpen(true);
+
+            setNotice("PDF preview ready.");
+            setNoticeType("success");
+
+        } catch (error) {
+            console.error("PDF Generation Error:", error);
+
+            setNotice(
+                error.message || "Unable to generate PDF preview."
+            );
+
+            setNoticeType("error");
+        }
     };
+
+    // ============================================================
+    // PDF.JS PREVIEW RENDERING - ANDROID + WEB
+    // ============================================================
+
+    useEffect(() => {
+        if (
+            !previewOpen ||
+            !previewBlobRef.current ||
+            !previewCanvasRef.current
+        ) {
+            return;
+        }
+
+        let cancelled = false;
+        let loadingTask = null;
+        let renderTask = null;
+        let pdfDocument = null;
+
+        const renderPDF = async () => {
+            try {
+                setPreviewRenderError("");
+
+                // Convert PDF Blob into Uint8Array.
+                const buffer =
+                    await previewBlobRef.current.arrayBuffer();
+
+                if (cancelled) return;
+
+                const pdfData = new Uint8Array(buffer);
+
+                // Load PDF using PDF.js.
+                loadingTask = pdfjsLib.getDocument({
+                    data: pdfData,
+                    useWorkerFetch: false,
+                    isEvalSupported: false,
+                });
+
+                pdfDocument = await loadingTask.promise;
+
+                if (cancelled) return;
+
+                // Get first invoice page.
+                const page = await pdfDocument.getPage(1);
+
+                if (cancelled) return;
+
+                const canvas = previewCanvasRef.current;
+
+                if (!canvas) return;
+
+                const context = canvas.getContext("2d", {
+                    alpha: false,
+                });
+
+                if (!context) {
+                    throw new Error(
+                        "Unable to access PDF preview canvas."
+                    );
+                }
+
+                // Original PDF page dimensions.
+                const baseViewport = page.getViewport({
+                    scale: 1,
+                });
+
+                // Get available preview width.
+                const containerWidth =
+                    canvas.parentElement?.clientWidth || 600;
+
+                // Fit invoice to phone or desktop screen.
+                const availableWidth = Math.max(
+                    200,
+                    containerWidth - 20
+                );
+
+                const scale = Math.max(
+                    0.5,
+                    Math.min(
+                        2,
+                        availableWidth / baseViewport.width
+                    )
+                );
+
+                const viewport = page.getViewport({
+                    scale,
+                });
+
+                // Limit pixel ratio to avoid Android memory issues.
+                const pixelRatio = Math.min(
+                    window.devicePixelRatio || 1,
+                    2
+                );
+
+                // Set actual canvas resolution.
+                canvas.width = Math.floor(
+                    viewport.width * pixelRatio
+                );
+
+                canvas.height = Math.floor(
+                    viewport.height * pixelRatio
+                );
+
+                // Set displayed canvas dimensions.
+                canvas.style.width = `${viewport.width}px`;
+                canvas.style.height = `${viewport.height}px`;
+
+                // Render PDF.
+                renderTask = page.render({
+                    canvasContext: context,
+                    viewport,
+                    transform: [
+                        pixelRatio,
+                        0,
+                        0,
+                        pixelRatio,
+                        0,
+                        0,
+                    ],
+                });
+
+                await renderTask.promise;
+
+                if (!cancelled) {
+                    console.log(
+                        "Pranali Jewellers PDF preview rendered successfully."
+                    );
+                }
+
+            } catch (error) {
+                if (!cancelled) {
+                    console.error(
+                        "PDF Preview Error:",
+                        error
+                    );
+
+                    console.error(
+                        "PDF Error Details:",
+                        error?.message
+                    );
+
+                    setPreviewRenderError(
+                        error?.message ||
+                        "Unable to display PDF preview. Please try again."
+                    );
+                }
+
+            }
+        };
+
+        renderPDF();
+
+        // Cleanup when preview closes or another PDF is loaded.
+        return () => {
+            cancelled = true;
+
+            if (renderTask) {
+                try {
+                    renderTask.cancel();
+                } catch (error) {
+                    console.warn(
+                        "PDF render cancellation:",
+                        error
+                    );
+                }
+            }
+
+            if (loadingTask) {
+                loadingTask.destroy().catch((error) => {
+                    console.warn(
+                        "PDF loading cleanup:",
+                        error
+                    );
+                });
+            }
+
+            if (pdfDocument) {
+                pdfDocument.destroy().catch((error) => {
+                    console.warn(
+                        "PDF document cleanup:",
+                        error
+                    );
+                });
+            }
+        };
+
+    }, [previewOpen, previewUrl]);
 
     // ============================================================
     // DOWNLOAD PDF
     // ============================================================
 
     const downloadPDF = async () => {
-        const isSaved = await saveBillToDatabase();
+        try {
+            const isSaved = await saveBillToDatabase();
 
-        if (!isSaved) {
-            return;
-        }
+            if (!isSaved) return;
 
-        const generatedBillNumber = billNumberRef.current;
+            const generatedBillNumber = billNumberRef.current;
 
-        if (!generatedBillNumber) {
-            setNotice("Bill number was not returned by the server.");
+            if (!generatedBillNumber) {
+                throw new Error("Bill number is missing.");
+            }
+
+            // Generate the final invoice.
+            const pdfBlob = createInvoicePDF(
+                generatedBillNumber
+            ).output("blob");
+
+            const fileName =
+                `Pranali-Jewellers-${generatedBillNumber}.pdf`;
+
+            // Android native app.
+            if (Capacitor.isNativePlatform()) {
+
+                const base64Data = await blobToBase64(pdfBlob);
+
+                const savedFile = await Filesystem.writeFile({
+                    path: fileName,
+                    data: base64Data,
+                    directory: Directory.Documents,
+                    recursive: true,
+                });
+
+                setNotice("PDF created successfully. Opening sharing options...");
+
+                setNoticeType("success");
+
+                await Share.share({
+                    title: "Pranali Jewellers Invoice",
+                    text: `Invoice ${generatedBillNumber}`,
+                    url: savedFile.uri,
+                    dialogTitle: "Save or share invoice PDF",
+                });
+
+            } else {
+
+                // Normal browser download.
+                const url = URL.createObjectURL(pdfBlob);
+
+                const link = document.createElement("a");
+
+                link.href = url;
+                link.download = fileName;
+
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+
+                setTimeout(() => {
+                    URL.revokeObjectURL(url);
+                }, 3000);
+            }
+
+            setNotice(
+                `Bill ${generatedBillNumber} saved successfully.`
+            );
+
+            setNoticeType("success");
+
+        } catch (error) {
+            console.error("PDF Download Error:", error);
+
+            setNotice(
+                error.message || "Unable to download PDF."
+            );
+
             setNoticeType("error");
-            return;
         }
-
-        const pdfBlob = createInvoicePDF(
-            generatedBillNumber
-        ).output("blob");
-
-        previewBlobRef.current = pdfBlob;
-
-        createInvoicePDF(generatedBillNumber).save(
-            `Pranali-Jewellers-${generatedBillNumber}.pdf`
-        );
-
-        setNotice(
-            `Bill ${generatedBillNumber} saved successfully! PDF downloaded.`
-        );
-
-        setNoticeType("success");
     };
-
     // ============================================================
     // WHATSAPP BILL PDF
     // ============================================================
@@ -1391,24 +1650,24 @@ export default function NewSHBill({ onNavigate }) {
 
     // Open recipient confirmation modal.
 
-   const openWhatsAppConfirmation = () => {
+    const openWhatsAppConfirmation = () => {
 
-    // Pre-fill the confirmation field if a number is available.
-    const digits = String(customer.phone || "").replace(/\D/g, "");
+        // Pre-fill the confirmation field if a number is available.
+        const digits = String(customer.phone || "").replace(/\D/g, "");
 
-    const phone =
-        digits.length === 12 && digits.startsWith("91")
-            ? digits.slice(2)
-            : digits.slice(0, 10);
+        const phone =
+            digits.length === 12 && digits.startsWith("91")
+                ? digits.slice(2)
+                : digits.slice(0, 10);
 
-    setWhatsAppPhone(phone);
+        setWhatsAppPhone(phone);
 
-    // Always open confirmation popup.
-    // Do not validate the outer customer mobile field here.
-    setWhatsAppModalOpen(true);
+        // Always open confirmation popup.
+        // Do not validate the outer customer mobile field here.
+        setWhatsAppModalOpen(true);
 
-    clearNotice();
-};
+        clearNotice();
+    };
 
     // Send bill PDF through WhatsApp.
 
@@ -2487,11 +2746,32 @@ export default function NewSHBill({ onNavigate }) {
 
                         </header>
 
-                        <iframe
-                            title="Pranali Jewellers invoice preview"
-                            src={previewUrl}
-                        />
+                        <div className="shbill-pdf-canvas-wrap">
 
+                            {previewRenderError ? (
+
+                                <div className="shbill-pdf-error">
+                                    <p>{previewRenderError}</p>
+
+                                    <button
+                                        type="button"
+                                        onClick={previewPDF}
+                                        className="shbill-secondary-button"
+                                    >
+                                        Retry Preview
+                                    </button>
+                                </div>
+
+                            ) : (
+
+                                <canvas
+                                    ref={previewCanvasRef}
+                                    aria-label="Invoice PDF preview"
+                                />
+
+                            )}
+
+                        </div>
                         <footer className="shbill-preview-actions">
 
                             <button
@@ -2508,28 +2788,7 @@ export default function NewSHBill({ onNavigate }) {
                                 onClick={downloadPDF}
                                 disabled={isSaving}
                             >
-                                {isSaving ? "Saving..." : "Save & download"}
-                            </button>
-
-                            <button
-                                type="button"
-                                className="shbill-primary-button"
-                                onClick={() => {
-                                    const printWindow = window.open(
-                                        previewUrl,
-                                        "_blank"
-                                    );
-
-                                    if (!printWindow) {
-                                        setNotice(
-                                            "Allow pop-ups to open the PDF for printing."
-                                        );
-
-                                        setNoticeType("error");
-                                    }
-                                }}
-                            >
-                                Open to print
+                                {isSaving ? "Saving..." : "Save / Share PDF"}
                             </button>
 
                         </footer>

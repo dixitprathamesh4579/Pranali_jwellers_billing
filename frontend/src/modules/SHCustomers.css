@@ -1009,3 +1009,71 @@
     color: #a47728;
     font-weight: 600;
 }
+
+/* =========================================
+   ANDROID + MOBILE PDF PREVIEW
+========================================= */
+
+.shbill-preview-modal {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 24px);
+    height: min(90dvh, 900px);
+    overflow: hidden;
+}
+
+.shbill-pdf-canvas-wrap {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow: auto;
+
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+
+    padding: 12px;
+    box-sizing: border-box;
+
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+
+.shbill-pdf-canvas-wrap canvas {
+    display: block;
+    flex-shrink: 0;
+
+    max-width: 100%;
+    height: auto;
+
+    background: #ffffff;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+}
+
+.shbill-pdf-error {
+    width: 100%;
+    padding: 20px;
+    text-align: center;
+    color: #b42318;
+}
+
+.shbill-pdf-error p {
+    margin-bottom: 15px;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+    .shbill-preview-modal {
+        width: calc(100% - 16px);
+        max-height: calc(100dvh - 16px);
+        height: 94dvh;
+    }
+
+    .shbill-pdf-canvas-wrap {
+        padding: 8px;
+    }
+
+    .shbill-pdf-canvas-wrap canvas {
+        max-width: 100%;
+    }
+}
