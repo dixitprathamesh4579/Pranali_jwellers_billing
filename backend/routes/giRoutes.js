@@ -3,6 +3,9 @@ const router = express.Router();
 
 const authenticateToken = require("../middleware/authmiddleware");
 
+// Protect all GI routes
+router.use(authenticateToken);
+
 const {
     createGI,
     getAllGICustomers,
@@ -37,7 +40,6 @@ router.get("/statistics", getGIStatistics);
 
 router.get(
     "/delete-captcha",
-    authenticateToken,
     createDeleteCaptcha
 );
 

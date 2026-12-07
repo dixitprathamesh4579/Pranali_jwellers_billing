@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import "./SHCustomers.css";
 import { apiFetch } from "../utils/api.js";
+import { saveOrSharePdf } from "../utils/pdfExport.js";
 
 
 const money = (value) =>
@@ -1056,10 +1060,212 @@ window.addEventListener("afterprint",()=>window.close());
 </html>`;
 
 
+            const generateBillPdfBlob = () => {
+                const doc = new jsPDF({
+                    orientation: "portrait",
+                    unit: "mm",
+                    format: "a4",
+                    compress: true,
+                });
+
+                const pageW = 210;
+                const margin = 10;
+
+                doc.setDrawColor(155, 116, 46);
+                doc.setLineWidth(0.6);
+                doc.rect(5, 5, pageW - 10, 287);
+                doc.setDrawColor(199, 166, 93);
+                doc.setLineWidth(0.2);
+                doc.rect(7, 7, pageW - 14, 283);
+
+                doc.setFillColor(247, 241, 228);
+                doc.rect(8, 8, pageW - 16, 33, "F");
+
+                doc.setTextColor(128, 85, 27);
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(17);
+                doc.text("PRANALI JEWELLERS", pageW / 2, 15, { align: "center" });
+
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(8);
+                doc.setTextColor(85, 69, 47);
+                doc.text("GOLD | SILVER | ONE GRAM | CUSTOM JEWELLERY", pageW / 2, 20, { align: "center" });
+                doc.text("Grampanchayat Gala No.04, Main Road - mandai, Dighanchi, Maharashtra - 415315", pageW / 2, 24.5, { align: "center" });
+                doc.text("Phone: +91 9421124579 | Email: pranalijewellers@gmail.com", pageW / 2, 29, { align: "center" });
+
+                doc.setTextColor(128, 85, 27);
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(12);
+                doc.text("SALES INVOICE", pageW / 2, 36.5, { align: "center" });
+
+                let y = 46;
+                doc.setFontSize(8.5);
+                doc.setTextColor(63, 51, 37);
+                doc.setFont("helvetica", "bold");
+                doc.text("CUSTOMER DETAILS", margin, y);
+                doc.text("INVOICE DETAILS", 120, y);
+
+                y += 5;
+                doc.setFont("helvetica", "normal");
+                doc.text(`Name: ${String(b.customer_name || "-")}`, margin, y);
+                doc.text(`Bill No: ${String(b.bill_number || "-")}`, 120, y);
+                y += 4.5;
+                doc.text(`Mobile: ${String(b.customer_phone || "-")}`, margin, y);
+                doc.text(`Date: ${billDate}`, 120, y);
+                y += 4.5;
+                doc.text(`Address: ${String(b.customer_address || "-")}`, margin, y, { maxWidth: 100 });
+                doc.text(`Status: ${paymentStatus}`, 120, y);
+
+                y += 8;
+
+                const mapRows = (list, isExchange = false) =>
+                    list.map((item, idx) => {
+                        const metal = pick(item, ["metal", "metal_type", "material"], "-");
+                        const purity = pick(item, ["purity", "metal_purity"], "");
+                        const weight = pick(item, ["weight", "net_weight", "gross_weight"], "-");
+                        const rate = pick(item, ["rate", "rate_per_gram", "price"], 0);
+                        const metalAmount = pick(
+                            item,
+                            ["metalValue", "metal_amount", "gold_amount", "metal_value"],
+                            num(item.weight) * num(item.rate)
+                        );
+                        const making = pick(
+                            item,
+                            ["makingCharges", "making_charges", "making_amount", "making"],
+                            0
+                        );
+                        const total = pick(
+                            item,
+                            ["itemTotal", "item_total", "total", "total_amount"],
+                            num(metalAmount) + num(making)
+                        );
+                        return [
+                            String(idx + 1),
+                            String(
+                                pick(
+                                    item,
+                                    ["name", "item_name", "description", "product"],
+                                    isExchange ? "Exchange Jewellery" : "Jewellery Item"
+                                )
+                            ),
+                            purity ? `${metal} / ${purity}` : String(metal),
+                            String(weight),
+                            num(rate).toFixed(2),
+                            rupees(metalAmount),
+                            rupees(making),
+                            rupees(total),
+                        ];
+                    });
+
+                autoTable(doc, {
+                    startY: y,
+                    margin: { left: margin, right: margin },
+                    head: [["Sr.", "Description", "Metal/Purity", "Wt(g)", "Rate/g", "Metal", "Making", "Total"]],
+                    body: items.length
+                        ? mapRows(items)
+                        : [["-", "No jewellery items recorded.", "", "", "", "", "", ""]],
+                    styles: { fontSize: 7.5, cellPadding: 2 },
+                    headStyles: { fillColor: [128, 85, 27], textColor: 255 },
+                });
+
+                y = (doc.lastAutoTable?.finalY || y) + 6;
+
+                if (exchanges.length) {
+                    doc.setFont("helvetica", "bold");
+                    doc.setFontSize(9);
+                    doc.setTextColor(128, 85, 27);
+                    doc.text("EXCHANGE JEWELLERY DETAILS", margin, y);
+                    y += 2;
+
+                    autoTable(doc, {
+                        startY: y,
+                        margin: { left: margin, right: margin },
+                        head: [["Sr.", "Description", "Metal/Purity", "Wt(g)", "Rate/g", "Metal", "Making", "Total"]],
+                        body: mapRows(exchanges, true),
+                        styles: { fontSize: 7.5, cellPadding: 2 },
+                        headStyles: { fillColor: [128, 85, 27], textColor: 255 },
+                    });
+
+                    y = (doc.lastAutoTable?.finalY || y) + 6;
+                }
+
+                const summaryRows = [
+                    ["Subtotal", rupees(subtotal)],
+                    ["Discount", rupees(discount)],
+                ];
+                if (num(b.gst_amount)) summaryRows.push(["GST", rupees(b.gst_amount)]);
+                if (exchangeValue > 0) {
+                    summaryRows.push(["Exchange Value", rupees(exchangeValue)]);
+                    summaryRows.push(["Net Payable After Exchange", rupees(netPayableAfterExchange)]);
+                }
+                summaryRows.push(["Grand Total", rupees(grandTotal)]);
+                summaryRows.push(["Paid Amount", rupees(paidAmount)]);
+                summaryRows.push(["Due Amount", rupees(dueAmount)]);
+
+                autoTable(doc, {
+                    startY: y,
+                    margin: { left: margin, right: margin },
+                    body: summaryRows,
+                    styles: { fontSize: 8.5, cellPadding: 2 },
+                    columnStyles: { 0: { fontStyle: "bold" }, 1: { halign: "right" } },
+                });
+
+                y = (doc.lastAutoTable?.finalY || y) + 6;
+
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(8.5);
+                doc.setTextColor(128, 85, 27);
+                doc.text("TOTAL AMOUNT IN WORDS:", margin, y);
+                doc.setFont("helvetica", "normal");
+                doc.setTextColor(63, 51, 37);
+                doc.text(
+                    amountInWords(b.net_payable ?? netPayableAfterExchange ?? grandTotal),
+                    margin,
+                    y + 4.5,
+                    { maxWidth: pageW - margin * 2 }
+                );
+                y += 12;
+
+                if (payments.length) {
+                    autoTable(doc, {
+                        startY: y,
+                        margin: { left: margin, right: margin },
+                        head: [["Sr.", "Payment Date", "Mode", "Remarks", "Amount"]],
+                        body: payments.map((p, idx) => [
+                            String(idx + 1),
+                            dateText(p.payment_date),
+                            String(p.payment_mode || "-").replaceAll("_", " "),
+                            String(p.remarks || "-"),
+                            rupees(p.payment_amount),
+                        ]),
+                        styles: { fontSize: 7.5, cellPadding: 2 },
+                        headStyles: { fillColor: [128, 85, 27], textColor: 255 },
+                    });
+                }
+
+                return doc.output("blob");
+            };
+
+            if (Capacitor.isNativePlatform()) {
+                const pdfBlob = generateBillPdfBlob();
+                await saveOrSharePdf({
+                    blob: pdfBlob,
+                    fileName: `Pranali-Jewellers-${b.bill_number || b.id}.pdf`,
+                    title: `Pranali Jewellers Invoice ${b.bill_number || ""}`,
+                    text: `Invoice ${b.bill_number || ""} - ${b.customer_name || ""}`,
+                    dialogTitle: "Save, print, or share invoice PDF",
+                });
+                return;
+            }
+
             const win = window.open("", "_blank");
 
             if (!win) {
-                setError("Please allow pop-ups to print this bill.");
+                const pdfBlob = generateBillPdfBlob();
+                await saveOrSharePdf({
+                    blob: pdfBlob,
+                    fileName: `Pranali-Jewellers-${b.bill_number || b.id}.pdf`,
+                });
                 return;
             }
 

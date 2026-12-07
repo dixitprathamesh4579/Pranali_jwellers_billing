@@ -1,6 +1,8 @@
 const express = require("express");
 const cors = require("cors");
 const crypto = require("crypto");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
 require("dotenv").config();
 const whatsappRoutes = require("./routes/whatsappRoutes");
 const jwt = require("jsonwebtoken");
@@ -21,15 +23,31 @@ const giRoutes = require("./routes/giRoutes");
 const dailyAccountsRoutes = require("./routes/dailyAccountsRoutes");
 
 const app = express();
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+
+app.use(helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" }
+}));
 
 // ======================================
 // 1. CORS CONFIGURATION
 // ======================================
 
-const allowedOrigins = [
+const envOrigins = String(process.env.CORS_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+const allowedOrigins = Array.from(new Set([
     "http://localhost:5173",
-    "https://pranali-jwellers-billing.dixitprathamesh4579.workers.dev"
-];
+    "https://localhost",
+    "http://localhost",
+    "capacitor://localhost",
+    "https://pranali-jwellers-billing.dixitprathamesh4579.workers.dev",
+    ...envOrigins
+]));
+
 app.use(cors({
     origin: function (origin, callback) {
         if (!origin || allowedOrigins.includes(origin)) {
@@ -41,6 +59,36 @@ app.use(cors({
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"]
 }));
+
+const sendOtpLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        message: "Too many OTP requests. Please try again after 15 minutes."
+    }
+});
+
+const verifyOtpLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        message: "Too many verification attempts. Please try again later."
+    }
+});
+
+const apiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => req.path === "/whatsapp/webhook"
+});
+
+app.use("/api", apiLimiter);
 
 // ======================================
 // 2. BODY PARSING
@@ -77,8 +125,18 @@ app.use("/api/gi", giRoutes);
 // Temporary debugging middleware
 
 
-// Temporary OTP storage for local development only.
+// In-memory OTP storage with automatic cleanup.
 const otpStore = new Map();
+const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
+
+setInterval(() => {
+    const now = Date.now();
+    for (const [key, value] of otpStore.entries()) {
+        if (now > value.expiresAt) {
+            otpStore.delete(key);
+        }
+    }
+}, 5 * 60 * 1000).unref();
 
 // Generate a cryptographically random six-digit OTP.
 function generateOTP() {
@@ -86,7 +144,7 @@ function generateOTP() {
 }
 
 // Send OTP
-app.post("/api/auth/send-otp", async (req, res) => {
+app.post("/api/auth/send-otp", sendOtpLimiter, async (req, res) => {
     try {
         const email = String(req.body.email || "")
             .trim()
@@ -113,11 +171,23 @@ app.post("/api/auth/send-otp", async (req, res) => {
             });
         }
 
+        const existingOtp = otpStore.get(email);
+        if (
+            existingOtp &&
+            existingOtp.sentAt &&
+            Date.now() - existingOtp.sentAt < OTP_RESEND_COOLDOWN_MS
+        ) {
+            return res.status(429).json({
+                message: "Please wait 30 seconds before requesting another OTP."
+            });
+        }
+
         const otp = generateOTP();
 
         // Store OTP and its expiration time.
         otpStore.set(email, {
             otp,
+            sentAt: Date.now(),
             expiresAt: Date.now() + 5 * 60 * 1000,
             attempts: 0
         });
@@ -147,7 +217,7 @@ app.post("/api/auth/send-otp", async (req, res) => {
 });
 
 // Verify OTP
-app.post("/api/auth/verify-otp", async (req, res) => {
+app.post("/api/auth/verify-otp", verifyOtpLimiter, async (req, res) => {
     try {
         const email = String(req.body.email || "")
             .trim()
@@ -185,7 +255,13 @@ app.post("/api/auth/verify-otp", async (req, res) => {
             });
         }
 
-        if (record.otp !== otp) {
+        const suppliedOtpBuffer = Buffer.from(otp, "utf8");
+        const storedOtpBuffer = Buffer.from(String(record.otp), "utf8");
+        const otpMatches =
+            suppliedOtpBuffer.length === storedOtpBuffer.length &&
+            crypto.timingSafeEqual(suppliedOtpBuffer, storedOtpBuffer);
+
+        if (!otpMatches) {
             record.attempts += 1;
 
             return res.status(400).json({

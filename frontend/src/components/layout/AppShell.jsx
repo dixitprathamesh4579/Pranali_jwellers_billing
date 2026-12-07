@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Capacitor } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
 import Topbar from "./Topbar.jsx";
 import MobileNav from "./MobileNav.jsx";
@@ -30,61 +31,61 @@ export default function AppShell({ user, onLogout }) {
 
   const navigationStack = useRef(["Overview"]);
 
-  const navigate = (name) => {
-    if (!name || name === active) return;
+  const navigate = useCallback((name) => {
+    if (!name) return;
 
-    navigationStack.current = [
-      ...navigationStack.current,
-      name,
-    ];
-
-    setActive(name);
-    useEffect(() => {
-      let backButtonListener;
-
-      const setupBackButton = async () => {
-        backButtonListener = await CapacitorApp.addListener(
-          "backButton",
-          () => {
-            const stack = navigationStack.current;
-
-            // Previous module exists
-            if (stack.length > 1) {
-              stack.pop();
-
-              const previousPage =
-                stack[stack.length - 1];
-
-              setActive(previousPage);
-
-              window.scrollTo({
-                top: 0,
-                behavior: "smooth",
-              });
-
-              return;
-            }
-
-            // Exit only when already on Dashboard
-            CapacitorApp.exitApp();
-          }
-        );
-      };
-
-      setupBackButton();
-
-      return () => {
-        if (backButtonListener) {
-          backButtonListener.remove();
-        }
-      };
-    }, []);
+    setActive((prev) => {
+      if (prev === name) return prev;
+      navigationStack.current = [...navigationStack.current, name];
+      return name;
+    });
 
     window.scrollTo({
       top: 0,
       behavior: "smooth",
     });
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    let backButtonListener;
+    let mounted = true;
+
+    const setupBackButton = async () => {
+      const listener = await CapacitorApp.addListener("backButton", () => {
+        const stack = navigationStack.current;
+
+        if (stack.length > 1) {
+          stack.pop();
+          const previousPage = stack[stack.length - 1];
+          setActive(previousPage);
+          window.scrollTo({
+            top: 0,
+            behavior: "smooth",
+          });
+          return;
+        }
+
+        CapacitorApp.exitApp();
+      });
+
+      if (mounted) {
+        backButtonListener = listener;
+      } else {
+        listener.remove();
+      }
+    };
+
+    setupBackButton();
+
+    return () => {
+      mounted = false;
+      if (backButtonListener) {
+        backButtonListener.remove();
+      }
+    };
+  }, []);
 
   const content = {
     Overview: <DashboardPage onNavigate={navigate} />,

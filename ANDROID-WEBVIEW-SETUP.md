@@ -1,35 +1,32 @@
-# Pranali Jewellers – Android WebView (Option A)
+# Pranali Jewellers – Hardened Android App
 
-This configuration makes the Android app load the existing deployed website in a Capacitor WebView. The React/Vite frontend remains hosted on Cloudflare Workers and the existing Node/Express API and database remain unchanged.
+This Android project bundles the compiled React/Vite frontend inside the APK (`webDir: "dist"`) and serves it locally from `https://localhost` via Capacitor's `WebViewAssetLoader`. The backend API remains hosted on Render (`https://pranali-jwellers-billing.onrender.com`).
 
 ## Requirements
 - Node.js LTS and npm
-- Android Studio with Android SDK
-- A computer capable of building Android apps
+- Java JDK 21
+- Android Studio / Android SDK (API 37)
 
-## First-time setup
+## Step-by-Step Execution
+
+### 1. Backend Setup (Render / Node server)
+1. Navigate to `backend/` and run `npm install`.
+2. Copy `backend/.env.example` to `backend/.env` and set all production environment variables (`JWT_SECRET`, `DELETE_CAPTCHA_SECRET`, `DB_*`, `WHATSAPP_*`, `GOOGLE_SCRIPT_*`, etc.). **Rotate all secrets if `backend/.env` was previously shared.**
+3. Ensure `CORS_ALLOWED_ORIGINS` includes `https://localhost` (for the Android app) and your Cloudflare Workers domain.
+
+### 2. Frontend Build & Capacitor Sync
 From the project root:
-
 ```bash
 npm install
-npm install @capacitor/android
-npx cap add android
+npm run build
 npx cap sync android
-npx cap open android
 ```
 
-In Android Studio, wait for Gradle sync, select an emulator or connected Android phone, then Run.
-
-## Build an APK
-In Android Studio: **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-
-## How updates work
-The app loads the live Cloudflare website URL configured in `capacitor.config.json`. Frontend deployments to Cloudflare appear in the app without rebuilding the APK. Backend changes remain on the existing Render service.
-
-## Important production notes
-- The phone needs internet access to load the website and use the API.
-- Keep HTTPS enabled; do not enable cleartext traffic.
-- Test Gmail OTP, PDF generation/download/share, file uploads, browser links, WhatsApp actions, and Android Back navigation on a physical phone before distributing the APK.
-- External payment, WhatsApp, mail, and other third-party links may need explicit Android intent handling rather than loading inside the WebView.
-- This is a remote website wrapper: if Cloudflare or the website is unavailable, the app cannot load its main interface.
-- The `server.url` is intentionally the deployed site, not the local Vite dev server. Change it only if the production website URL changes.
+### 3. Build Android APK
+From `android/`:
+- Debug APK:
+  ```bash
+  ./gradlew assembleDebug
+  ```
+- Signed Release APK / AAB (configure a release keystore in Android Studio):
+  **Build → Generate Signed App Bundle / APK** in Android Studio (`npx cap open android`).

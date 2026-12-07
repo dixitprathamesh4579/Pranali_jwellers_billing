@@ -3,12 +3,13 @@
   "appName": "Pranali Jewellers",
   "webDir": "dist",
   "server": {
-    "url": "https://pranali-jwellers-billing.dixitprathamesh4579.workers.dev",
-    "cleartext": false,
-    "allowNavigation": [
-      "pranali-jwellers-billing.dixitprathamesh4579.workers.dev",
-      "pranali-jwellers-billing.onrender.com"
-    ]
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
   },
   "plugins": {
     "SplashScreen": {

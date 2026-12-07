@@ -9,10 +9,8 @@ import "./NewSHBill.css";
 
 import BillFooter from "../components/BillFooter.jsx";
 import BillSummary from "../components/BillSummary.jsx";
-import { Filesystem, Directory } from "@capacitor/filesystem";
-import { Share } from "@capacitor/share";
-import { Capacitor } from "@capacitor/core";
 import { apiFetch } from "../utils/api.js";
+import { saveOrSharePdf } from "../utils/pdfExport.js";
 import * as pdfjsLib from "pdfjs-dist";
 import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 
@@ -20,34 +18,6 @@ import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 const pdfWorkerInstance = new PdfWorker();
 
 pdfjsLib.GlobalWorkerOptions.workerPort = pdfWorkerInstance;
-
-const blobToBase64 = (blob) => {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-
-        reader.onloadend = () => {
-            if (typeof reader.result !== "string") {
-                reject(new Error("Unable to convert PDF to Base64."));
-                return;
-            }
-
-            const base64 = reader.result.split(",")[1];
-
-            if (!base64) {
-                reject(new Error("PDF Base64 conversion failed."));
-                return;
-            }
-
-            resolve(base64);
-        };
-
-        reader.onerror = () => {
-            reject(new Error("Unable to read PDF file."));
-        };
-
-        reader.readAsDataURL(blob);
-    });
-};
 
 // ---------------- CREATE ITEM ----------------
 
@@ -1597,47 +1567,13 @@ export default function NewSHBill({ onNavigate }) {
             const fileName =
                 `Pranali-Jewellers-${generatedBillNumber}.pdf`;
 
-            // Android native app.
-            if (Capacitor.isNativePlatform()) {
-
-                const base64Data = await blobToBase64(pdfBlob);
-
-                const savedFile = await Filesystem.writeFile({
-                    path: fileName,
-                    data: base64Data,
-                    directory: Directory.Documents,
-                    recursive: true,
-                });
-
-                setNotice("PDF created successfully. Opening sharing options...");
-
-                setNoticeType("success");
-
-                await Share.share({
-                    title: "Pranali Jewellers Invoice",
-                    text: `Invoice ${generatedBillNumber}`,
-                    url: savedFile.uri,
-                    dialogTitle: "Save or share invoice PDF",
-                });
-
-            } else {
-
-                // Normal browser download.
-                const url = URL.createObjectURL(pdfBlob);
-
-                const link = document.createElement("a");
-
-                link.href = url;
-                link.download = fileName;
-
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-
-                setTimeout(() => {
-                    URL.revokeObjectURL(url);
-                }, 3000);
-            }
+            await saveOrSharePdf({
+                blob: pdfBlob,
+                fileName,
+                title: "Pranali Jewellers Invoice",
+                text: `Invoice ${generatedBillNumber}`,
+                dialogTitle: "Save or share invoice PDF",
+            });
 
             setNotice(
                 `Bill ${generatedBillNumber} saved successfully.`

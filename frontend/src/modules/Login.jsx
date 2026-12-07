@@ -1,7 +1,12 @@
 import { useState } from "react";
 import "./Login.css";
 
-const API_URL = "https://pranali-jwellers-billing.onrender.com/api/auth";
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ||
+  "https://pranali-jwellers-billing.onrender.com"
+).replace(/\/+$/, "");
+
+const API_URL = `${API_BASE_URL}/api/auth`;
 
 export default function Login({ onLogin }) {
   const [email, setEmail] = useState("");

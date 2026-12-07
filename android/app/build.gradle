@@ -10,10 +10,13 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 android {
     namespace = "com.pranali.jewellers"
     compileSdk 37
+    buildFeatures {
+        buildConfig true
+    }
     defaultConfig {
-    applicationId "com.pranali.jewellers"
+        applicationId "com.pranali.jewellers"
         minSdk 26
-        targetSdk 36
+        targetSdk 37
         versionCode 1
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
