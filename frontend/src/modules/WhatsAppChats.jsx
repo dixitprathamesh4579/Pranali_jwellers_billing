@@ -6,6 +6,8 @@ import React, {
 } from "react";
 
 import { apiFetch } from "../utils/api.js";
+import ConfirmDialog from "../components/ui/ConfirmDialog.jsx";
+import { useToast } from "../components/ui/toastContext.js";
 import "./WhatsAppChats.css";
 
 const formatTime = (date) => {
@@ -206,6 +208,7 @@ const WhatsAppMedia = ({ message }) => {
 
 const WhatsAppChats = () => {
 
+    const toast = useToast();
     const [conversations, setConversations] = useState([]);
     const [selectedConversation, setSelectedConversation] = useState(null);
     const [messages, setMessages] = useState([]);
@@ -234,6 +237,9 @@ const WhatsAppChats = () => {
     // Delete states
     const [activeDeleteConversation, setActiveDeleteConversation] =
         useState(null);
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deletingConversation, setDeletingConversation] = useState(false);
+    const [deleteConversationError, setDeleteConversationError] = useState("");
 
     const longPressTimer = useRef(null);
     const longPressTriggered = useRef(false);
@@ -647,20 +653,21 @@ const WhatsAppChats = () => {
     // DELETE CONVERSATION
     // ==========================================
 
-    const handleDeleteConversation = async (event, conversation) => {
+    const requestDeleteConversation = (event, conversation) => {
         event.stopPropagation();
+        setDeleteConversationError("");
+        setDeleteTarget(conversation);
+    };
 
-        const confirmed = window.confirm(
-            `Delete conversation with ${conversation.customer_name ||
-            conversation.whatsapp_phone
-            }?\n\nAll stored messages in this conversation will also be deleted.`
-        );
-
-        if (!confirmed) return;
+    const confirmDeleteConversation = async () => {
+        if (!deleteTarget || deletingConversation) return;
 
         try {
+            setDeletingConversation(true);
+            setDeleteConversationError("");
+
             const response = await apiFetch(
-                `/whatsapp/conversations/${conversation.id}`,
+                `/whatsapp/conversations/${deleteTarget.id}`,
                 {
                     method: "DELETE"
                 }
@@ -674,16 +681,26 @@ const WhatsAppChats = () => {
                 );
             }
 
-            if (selectedConversation?.id === conversation.id) {
+            if (selectedConversation?.id === deleteTarget.id) {
                 setSelectedConversation(null);
                 setMessages([]);
                 setSelectedFile(null);
             }
 
-            await fetchConversations();
+            const deletedLabel =
+                deleteTarget.customer_name || deleteTarget.whatsapp_phone;
+            setDeleteTarget(null);
+            setActiveDeleteConversation(null);
 
-        } catch (error) {
-            alert(error.message || "Unable to delete conversation.");
+            await fetchConversations();
+            toast.success(`Conversation with ${deletedLabel} deleted.`);
+
+        } catch (err) {
+            setDeleteConversationError(
+                err.message || "Unable to delete conversation."
+            );
+        } finally {
+            setDeletingConversation(false);
         }
     };
 
@@ -953,15 +970,11 @@ const WhatsAppChats = () => {
                                             event.stopPropagation();
                                             cancelLongPress();
                                         }}
-                                        onClick={async (event) => {
-                                            event.stopPropagation();
-
-                                            await handleDeleteConversation(
+                                        onClick={(event) => {
+                                            requestDeleteConversation(
                                                 event,
                                                 conversation
                                             );
-
-                                            setActiveDeleteConversation(null);
                                         }}
                                     >
                                         🗑
@@ -1265,6 +1278,38 @@ const WhatsAppChats = () => {
                 </div>
 
             </div>
+
+            <ConfirmDialog
+                open={Boolean(deleteTarget)}
+                title="Delete Conversation"
+                subtitle={
+                    deleteTarget
+                        ? deleteTarget.customer_name || deleteTarget.whatsapp_phone
+                        : ""
+                }
+                message="All stored messages in this conversation will also be permanently deleted."
+                details={
+                    deleteTarget
+                        ? [
+                              ...(deleteTarget.customer_name
+                                  ? [{ label: "Customer", value: deleteTarget.customer_name }]
+                                  : []),
+                              { label: "WhatsApp Number", value: deleteTarget.whatsapp_phone },
+                          ]
+                        : []
+                }
+                confirmLabel={deletingConversation ? "Deleting..." : "Delete Conversation"}
+                tone="danger"
+                loading={deletingConversation}
+                error={deleteConversationError}
+                onCancel={() => {
+                    if (!deletingConversation) {
+                        setDeleteTarget(null);
+                        setDeleteConversationError("");
+                    }
+                }}
+                onConfirm={confirmDeleteConversation}
+            />
 
         </div>
     );

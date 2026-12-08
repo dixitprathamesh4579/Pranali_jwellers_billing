@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./DailyAccounts.css";
 import { apiFetch } from "../utils/api.js";
+import ConfirmDialog from "../components/ui/ConfirmDialog.jsx";
+import { useToast } from "../components/ui/toastContext.js";
 
 const emptyForm = () => ({
     transaction_date: new Date().toLocaleDateString("en-CA"),
@@ -36,6 +38,7 @@ const monthKey = (date) => {
 };
 
 export default function DailyAccounts() {
+    const toast = useToast();
     const [transactions, setTransactions] = useState([]);
     const [summary, setSummary] = useState({ totalCredit: 0, totalDebit: 0, netBalance: 0 });
     const [selectedMonth, setSelectedMonth] = useState(monthKey(new Date()));
@@ -46,6 +49,9 @@ export default function DailyAccounts() {
     const [showForm, setShowForm] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [form, setForm] = useState(emptyForm());
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState("");
 
     const [year, month] = selectedMonth.split("-").map(Number);
 
@@ -147,10 +153,16 @@ export default function DailyAccounts() {
                 throw new Error(data.message || "Unable to save transaction.");
             }
 
+            const wasEditing = Boolean(editingId);
             setShowForm(false);
             setEditingId(null);
             setForm(emptyForm());
             await fetchData();
+            toast.success(
+                wasEditing
+                    ? "Transaction updated successfully."
+                    : "Transaction added successfully."
+            );
         } catch (err) {
             setError(err.message || "Unable to save transaction.");
         } finally {
@@ -158,21 +170,32 @@ export default function DailyAccounts() {
         }
     };
 
-    const handleDelete = async (id) => {
-        if (!window.confirm("Permanently delete this transaction?")) return;
+    const openDeleteConfirm = (item) => {
+        setDeleteError("");
+        setDeleteTarget(item);
+    };
 
+    const confirmDelete = async () => {
+        if (!deleteTarget || deleting) return;
+
+        setDeleting(true);
+        setDeleteError("");
         setError("");
         try {
-            const response = await apiFetch(`/daily-accounts/${id}`, {
+            const response = await apiFetch(`/daily-accounts/${deleteTarget.id}`, {
                 method: "DELETE",
             });
             const data = await response.json();
             if (!response.ok || !data.success) {
                 throw new Error(data.message || "Unable to delete transaction.");
             }
+            setDeleteTarget(null);
             await fetchData();
+            toast.success("Transaction deleted successfully.");
         } catch (err) {
-            setError(err.message || "Unable to delete transaction.");
+            setDeleteError(err.message || "Unable to delete transaction.");
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -341,7 +364,7 @@ export default function DailyAccounts() {
                                     <td>
                                         <div className="da-row-actions">
                                             <button type="button" onClick={() => openEditForm(item)}>Edit</button>
-                                            <button type="button" className="delete" onClick={() => handleDelete(item.id)}>Delete</button>
+                                            <button type="button" className="delete" onClick={() => openDeleteConfirm(item)}>Delete</button>
                                         </div>
                                     </td>
                                 </tr>
@@ -350,6 +373,37 @@ export default function DailyAccounts() {
                     </table>
                 </div>
             </div>
+
+            <ConfirmDialog
+                open={Boolean(deleteTarget)}
+                title="Delete Transaction"
+                subtitle={deleteTarget ? `Entry #${deleteTarget.id}` : ""}
+                message="Permanently delete this transaction? This will recalculate your monthly overview and cannot be undone."
+                details={
+                    deleteTarget
+                        ? [
+                              { label: "Date", value: String(deleteTarget.transaction_date || "").slice(0, 10) },
+                              { label: "Type", value: deleteTarget.transaction_type },
+                              { label: "Category", value: String(deleteTarget.e_type || "").replace("_", " ") },
+                              { label: "Amount", value: money(deleteTarget.amount) },
+                              ...(deleteTarget.reason
+                                  ? [{ label: "Reason", value: deleteTarget.reason }]
+                                  : []),
+                          ]
+                        : []
+                }
+                confirmLabel={deleting ? "Deleting..." : "Permanently Delete"}
+                tone="danger"
+                loading={deleting}
+                error={deleteError}
+                onCancel={() => {
+                    if (!deleting) {
+                        setDeleteTarget(null);
+                        setDeleteError("");
+                    }
+                }}
+                onConfirm={confirmDelete}
+            />
         </section>
     );
 }

@@ -5,6 +5,7 @@ import autoTable from "jspdf-autotable";
 import "./SHCustomers.css";
 import { apiFetch } from "../utils/api.js";
 import { saveOrSharePdf } from "../utils/pdfExport.js";
+import { useToast } from "../components/ui/toastContext.js";
 
 
 const money = (value) =>
@@ -25,6 +26,7 @@ const formatDate = (date) => {
 };
 
 export default function SHCustomers() {
+    const toast = useToast();
     const [customers, setCustomers] = useState([]);
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState("all");
@@ -1388,7 +1390,7 @@ window.addEventListener("afterprint",()=>window.close());
 
             await refreshCustomerDetails();
 
-            alert(
+            toast.success(
                 result.message ||
                 "Selected SH Bill and its payment history deleted successfully."
             );
@@ -1592,15 +1594,18 @@ window.addEventListener("afterprint",()=>window.close());
                 );
             }
 
-            alert(
-                "WhatsApp Reminder sent successfully!"
-            );
+            const recipientLabel =
+                reminderCustomer.customer_name || reminderPhone;
 
             setReminderCustomer(null);
             setReminderPhone("");
             setReminderDueData(null);
             setReminderError("");
             setReminderMobileConfirmed(false);
+
+            toast.success(
+                `WhatsApp payment reminder sent to ${recipientLabel}.`
+            );
 
         } catch (err) {
             console.error(

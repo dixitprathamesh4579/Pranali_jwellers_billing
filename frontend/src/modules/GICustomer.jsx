@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
 import "./GICustomer.css";
-
 import { apiFetch } from "../utils/api.js";
-import "./GICustomer.css";
+import { useToast } from "../components/ui/toastContext.js";
 
 const makeEditGIItem = () => ({
     id: Date.now() + Math.random(),
@@ -15,6 +14,7 @@ const makeEditGIItem = () => ({
 });
 
 function GICustomer() {
+    const toast = useToast();
     const [search, setSearch] = useState("");
     const [activeFilter, setActiveFilter] = useState("ALL");
 
@@ -27,6 +27,7 @@ function GICustomer() {
     const [selectedAccount, setSelectedAccount] = useState(null);
     const [paymentLoading, setPaymentLoading] = useState(false);
     const [paymentError, setPaymentError] = useState("");
+    const [paymentReceipt, setPaymentReceipt] = useState(null);
     const [selectedCustomer, setSelectedCustomer] = useState(null);
     const [viewCustomer, setViewCustomer] = useState(null);
 
@@ -332,6 +333,7 @@ function GICustomer() {
                 );
             }
 
+            const updatedGINumber = editGI.gi_number;
             setEditSuccess("GI account updated successfully!");
 
             await fetchCustomers();
@@ -339,7 +341,7 @@ function GICustomer() {
             setEditGI(null);
             setEditForm(null);
 
-            window.alert("GI account updated successfully!");
+            toast.success(`GI account ${updatedGINumber} updated successfully.`);
 
         } catch (error) {
             console.error("Update GI Error:", error);
@@ -457,6 +459,7 @@ function GICustomer() {
                 );
             }
 
+            const deletedGINumber = deleteGI.gi_number;
             setDeleteGI(null);
             setDeleteCaptcha(null);
             setCaptchaAnswer("");
@@ -464,7 +467,7 @@ function GICustomer() {
 
             await fetchCustomers();
 
-            window.alert("Selected GI account deleted successfully.");
+            toast.success(`GI account ${deletedGINumber} deleted successfully.`);
 
         } catch (err) {
             console.error("GI Delete Error:", err);
@@ -485,6 +488,8 @@ function GICustomer() {
         setPaymentDate(new Date().toISOString().split("T")[0]);
         setPaymentMethod("CASH");
         setPaymentDescription("");
+        setPaymentError("");
+        setPaymentLoading(false);
         setShowPaymentModal(true);
     };
     //last paymeny date and amount
@@ -520,18 +525,23 @@ function GICustomer() {
                 throw new Error(data.message || "Payment failed.");
             }
 
-            alert(
-                `Payment recorded successfully!\n\n` +
-                `GI Number: ${data.payment.giNumber}\n` +
-                `Amount Paid: ${currency(data.payment.amount)}\n` +
-                `Remaining Due: ${currency(data.payment.totalRemaining)}`
-            );
-
+            const customerName = selectedAccount.customer_name;
             setShowPaymentModal(false);
             setSelectedAccount(null);
 
             // Refresh GI customer records
             await fetchCustomers();
+
+            setPaymentReceipt({
+                giNumber: data.payment?.giNumber || selectedAccount.gi_number,
+                customerName,
+                paymentMethod: paymentForm.paymentMethod,
+                paymentDate: paymentForm.paymentDate,
+                amountPaid: data.payment?.amount ?? Number(paymentForm.amount),
+                remainingDue: data.payment?.totalRemaining,
+                accountStatus: data.payment?.accountStatus,
+            });
+            toast.success("GI payment recorded successfully.");
 
         } catch (error) {
             console.error("Payment Error:", error);
@@ -543,28 +553,20 @@ function GICustomer() {
     };
     const handleGIPayment = async (e) => {
         e.preventDefault();
+        if (paymentLoading) return;
 
         if (!selectedCustomer) {
-            alert("Please select a GI customer.");
+            setPaymentError("Please select a GI customer.");
             return;
         }
 
         const amount = Number(paymentAmount);
 
         if (!amount || amount <= 0) {
-            alert("Please enter a valid payment amount.");
+            setPaymentError("Please enter a valid payment amount.");
             return;
         }
 
-        let outstandingAmount;
-
-        if (paymentType === "INTEREST") {
-            outstandingAmount = Number(selectedCustomer.interest_amount);
-        } else if (paymentType === "PRINCIPAL") {
-            outstandingAmount = Number(selectedCustomer.principal);
-        } else {
-            outstandingAmount = Number(selectedCustomer.total_due);
-        }
         const paymentData = {
             giAccountId: selectedCustomer.gi_id,
             amount,
@@ -575,18 +577,22 @@ function GICustomer() {
         };
 
         try {
+            setPaymentLoading(true);
+            setPaymentError("");
+
             const response = await apiFetch("/gi/payment", {
                 method: "POST",
                 body: JSON.stringify(paymentData)
             });
             const data = await response.json();
-            console.log("GI PAYMENT RESPONSE:", data);
 
             if (!response.ok || !data.success) {
                 throw new Error(data.message || "Payment failed.");
             }
 
-            alert("GI Payment recorded successfully!");
+            const paidCustomerName = selectedCustomer.customer_name;
+            const paidGINumber = data.payment?.giNumber || selectedCustomer.gi_number;
+            const amountPaid = data.payment?.amount ?? amount;
 
             setShowPaymentModal(false);
             setSelectedCustomer(null);
@@ -594,9 +600,27 @@ function GICustomer() {
             // Refresh GI customer records
             await fetchCustomers();
 
+            setPaymentReceipt({
+                giNumber: paidGINumber,
+                customerName: paidCustomerName,
+                paymentType,
+                paymentMethod,
+                paymentDate,
+                amountPaid,
+                principalPaid: data.payment?.principalPaid,
+                interestPaid: data.payment?.interestPaid,
+                remainingPrincipal: data.payment?.remainingPrincipal,
+                remainingInterest: data.payment?.remainingInterest,
+                remainingDue: data.payment?.totalRemaining,
+                accountStatus: data.payment?.accountStatus,
+            });
+            toast.success(`Payment of ${currency(amountPaid)} recorded for ${paidGINumber}.`);
+
         } catch (error) {
             console.error("GI Payment Error:", error);
-            alert(error.message || "Unable to record payment.");
+            setPaymentError(error.message || "Unable to record payment.");
+        } finally {
+            setPaymentLoading(false);
         }
     };
     return (
@@ -1203,9 +1227,22 @@ function GICustomer() {
                 </div>
             )}
             {showPaymentModal && selectedCustomer && (
-                <div className="gi-modal-overlay">
+                <div
+                    className="gi-modal-overlay"
+                    onClick={() => {
+                        if (!paymentLoading) {
+                            setShowPaymentModal(false);
+                            setPaymentError("");
+                        }
+                    }}
+                >
 
-                    <div className="gi-payment-modal">
+                    <div
+                        className="gi-payment-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        onClick={(e) => e.stopPropagation()}
+                    >
 
                         <div className="gi-modal-header">
                             <div>
@@ -1216,7 +1253,11 @@ function GICustomer() {
                             <button
                                 type="button"
                                 className="gi-modal-close"
-                                onClick={() => setShowPaymentModal(false)}
+                                disabled={paymentLoading}
+                                onClick={() => {
+                                    setShowPaymentModal(false);
+                                    setPaymentError("");
+                                }}
                             >
                                 &times;
                             </button>
@@ -1260,6 +1301,7 @@ function GICustomer() {
                                     onChange={(e) => {
                                         setPaymentType(e.target.value);
                                         setPaymentAmount("");
+                                        setPaymentError("");
                                     }}
                                 >
                                     <option value="INTEREST">
@@ -1284,7 +1326,10 @@ function GICustomer() {
                                     type="number"
                                     inputMode="decimal"
                                     value={paymentAmount}
-                                    onChange={(e) => setPaymentAmount(e.target.value)}
+                                    onChange={(e) => {
+                                        setPaymentAmount(e.target.value);
+                                        setPaymentError("");
+                                    }}
 
                                     placeholder="0.00"
                                 />
@@ -1328,12 +1373,22 @@ function GICustomer() {
                                 />
                             </div>
 
+                            {paymentError && (
+                                <p className="gi-payment-error" role="alert">
+                                    {paymentError}
+                                </p>
+                            )}
+
                             <div className="gi-modal-actions">
 
                                 <button
                                     type="button"
                                     className="gi-cancel-button"
-                                    onClick={() => setShowPaymentModal(false)}
+                                    disabled={paymentLoading}
+                                    onClick={() => {
+                                        setShowPaymentModal(false);
+                                        setPaymentError("");
+                                    }}
                                 >
                                     Cancel
                                 </button>
@@ -1341,8 +1396,9 @@ function GICustomer() {
                                 <button
                                     type="submit"
                                     className="gi-submit-button"
+                                    disabled={paymentLoading}
                                 >
-                                    Submit Payment
+                                    {paymentLoading ? "Processing..." : "Submit Payment"}
                                 </button>
 
                             </div>
@@ -1750,6 +1806,91 @@ function GICustomer() {
                             </form>
                         )}
 
+                    </section>
+                </div>
+            )}
+
+            {/* GI PAYMENT RECEIPT MODAL */}
+            {paymentReceipt && (
+                <div
+                    className="gi-modal-overlay"
+                    onClick={() => setPaymentReceipt(null)}
+                >
+                    <section
+                        className="gi-payment-modal gi-view-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="gi-payment-receipt-title"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="gi-modal-header">
+                            <div>
+                                <h2 id="gi-payment-receipt-title">✓ Payment Recorded</h2>
+                                <p>{paymentReceipt.giNumber}</p>
+                            </div>
+                            <button
+                                type="button"
+                                className="gi-modal-close"
+                                onClick={() => setPaymentReceipt(null)}
+                                aria-label="Close payment receipt"
+                            >
+                                &times;
+                            </button>
+                        </div>
+
+                        <div className="gi-view-section">
+                            <h3>Payment Receipt Summary</h3>
+                            <div className="gi-view-grid">
+                                <div className="gi-view-field">
+                                    <span>Customer</span>
+                                    <strong>{paymentReceipt.customerName || "-"}</strong>
+                                </div>
+                                <div className="gi-view-field">
+                                    <span>Payment Date</span>
+                                    <strong>
+                                        {paymentReceipt.paymentDate
+                                            ? new Date(paymentReceipt.paymentDate).toLocaleDateString("en-IN")
+                                            : "-"}
+                                    </strong>
+                                </div>
+                                {paymentReceipt.paymentType && (
+                                    <div className="gi-view-field">
+                                        <span>Payment Type</span>
+                                        <strong>{paymentReceipt.paymentType.replace(/_/g, " ")}</strong>
+                                    </div>
+                                )}
+                                <div className="gi-view-field">
+                                    <span>Payment Method</span>
+                                    <strong>{paymentReceipt.paymentMethod || "-"}</strong>
+                                </div>
+                                <div className="gi-view-field gi-view-highlight">
+                                    <span>Amount Paid</span>
+                                    <strong>{currency(paymentReceipt.amountPaid)}</strong>
+                                </div>
+                                {paymentReceipt.remainingDue != null && (
+                                    <div className="gi-view-field">
+                                        <span>Remaining Due</span>
+                                        <strong>{currency(paymentReceipt.remainingDue)}</strong>
+                                    </div>
+                                )}
+                                {paymentReceipt.accountStatus && (
+                                    <div className="gi-view-field">
+                                        <span>Account Status</span>
+                                        <strong>{paymentReceipt.accountStatus}</strong>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="gi-modal-actions">
+                            <button
+                                type="button"
+                                className="gi-submit-button"
+                                onClick={() => setPaymentReceipt(null)}
+                            >
+                                Done
+                            </button>
+                        </div>
                     </section>
                 </div>
             )}

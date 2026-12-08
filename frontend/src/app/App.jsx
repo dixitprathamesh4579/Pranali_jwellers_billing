@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Login from "../modules/Login.jsx";
 import AppShell from "../components/layout/AppShell.jsx";
+import ToastProvider from "../components/ui/ToastProvider.jsx";
 
 const API_URL =
   `${import.meta.env.VITE_API_BASE_URL || "https://pranali-jwellers-billing.onrender.com"}/api`;
@@ -101,12 +102,16 @@ export default function App() {
     );
   }
 
-  return user ? (
-    <AppShell
-      user={user}
-      onLogout={handleLogout}
-    />
-  ) : (
-    <Login onLogin={handleLogin} />
+  return (
+    <ToastProvider>
+      {user ? (
+        <AppShell
+          user={user}
+          onLogout={handleLogout}
+        />
+      ) : (
+        <Login onLogin={handleLogin} />
+      )}
+    </ToastProvider>
   );
 }

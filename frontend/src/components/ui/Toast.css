@@ -1,0 +1,125 @@
+.pj-toast-region {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top));
+  right: 18px;
+  z-index: 20000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(380px, calc(100vw - 24px));
+  pointer-events: none;
+}
+
+.pj-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 14px;
+  background: var(--sh-card-bg, #ffffff);
+  color: var(--sh-text, #26364d);
+  border: 1px solid var(--sh-border, #e5eaf1);
+  border-left: 4px solid var(--sh-primary, #192d4d);
+  border-radius: var(--sh-radius-md, 12px);
+  box-shadow: 0 12px 30px rgba(25, 45, 77, 0.16);
+  animation: pj-toast-in 0.2s ease-out;
+}
+
+.pj-toast-success {
+  border-left-color: var(--sh-success, #27956b);
+}
+
+.pj-toast-error {
+  border-left-color: var(--sh-danger, #dc2626);
+}
+
+.pj-toast-info {
+  border-left-color: var(--sh-gold, #bd9144);
+}
+
+.pj-toast-icon {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  margin-top: 1px;
+}
+
+.pj-toast-success .pj-toast-icon {
+  background: #e5f7ed;
+  color: #1c7c54;
+}
+
+.pj-toast-error .pj-toast-icon {
+  background: #fdecec;
+  color: #c53030;
+}
+
+.pj-toast-info .pj-toast-icon {
+  background: var(--sh-gold-light, #f8eed9);
+  color: #9a6e22;
+}
+
+.pj-toast-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.pj-toast-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--sh-primary, #192d4d);
+  margin-bottom: 2px;
+}
+
+.pj-toast-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--sh-text, #26364d);
+  overflow-wrap: anywhere;
+}
+
+.pj-toast-close {
+  border: none;
+  background: transparent;
+  color: var(--sh-muted, #8290a5);
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.pj-toast-close:hover {
+  background: #f1f4f8;
+  color: var(--sh-primary, #192d4d);
+}
+
+@keyframes pj-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 650px) {
+  .pj-toast-region {
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}
