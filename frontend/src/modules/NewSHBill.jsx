@@ -12,12 +12,12 @@ import BillSummary from "../components/BillSummary.jsx";
 import { apiFetch } from "../utils/api.js";
 import { saveOrSharePdf } from "../utils/pdfExport.js";
 import * as pdfjsLib from "pdfjs-dist";
-import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 
-// Initialize PDF.js worker once, outside the component.
-const pdfWorkerInstance = new PdfWorker();
 
-pdfjsLib.GlobalWorkerOptions.workerPort = pdfWorkerInstance;
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+
+// Configure PDF.js to load its own worker.
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 // ---------------- CREATE ITEM ----------------
 
@@ -1356,193 +1356,144 @@ export default function NewSHBill({ onNavigate }) {
         }
     };
 
-    // ============================================================
-    // PDF.JS PREVIEW RENDERING - ANDROID + WEB
-    // ============================================================
+   // ============================================================
+// PDF.JS PREVIEW RENDERING - ANDROID + WEB
+// ============================================================
 
-    useEffect(() => {
-        if (
-            !previewOpen ||
-            !previewBlobRef.current ||
-            !previewCanvasRef.current
-        ) {
-            return;
+
+useEffect(() => {
+    if (
+        !previewOpen ||
+        !previewBlobRef.current ||
+        !previewCanvasRef.current
+    ) {
+        return;
+    }
+
+    let cancelled = false;
+    let loadingTask = null;
+    let renderTask = null;
+
+    const renderPDF = async () => {
+        try {
+            const pdfData = await previewBlobRef.current.arrayBuffer();
+
+            if (cancelled) return;
+
+            loadingTask = pdfjsLib.getDocument({
+                data: new Uint8Array(pdfData),
+                useWorkerFetch: false,
+                isEvalSupported: false,
+            });
+
+            const pdfDocument = await loadingTask.promise;
+
+            if (cancelled) return;
+
+            const page = await pdfDocument.getPage(1);
+
+            if (cancelled) return;
+
+            const canvas = previewCanvasRef.current;
+
+            if (!canvas) return;
+
+            const context = canvas.getContext("2d");
+
+            const containerWidth =
+                canvas.parentElement?.clientWidth || 600;
+
+            const baseViewport = page.getViewport({ scale: 1 });
+
+            const scale = Math.min(
+                containerWidth / baseViewport.width,
+                2
+            );
+
+            const viewport = page.getViewport({ scale });
+
+            const pixelRatio = Math.min(
+                window.devicePixelRatio || 1,
+                2
+            );
+
+            canvas.width = Math.floor(
+                viewport.width * pixelRatio
+            );
+
+            canvas.height = Math.floor(
+                viewport.height * pixelRatio
+            );
+
+            canvas.style.width = `${viewport.width}px`;
+            canvas.style.height = `${viewport.height}px`;
+
+            context.setTransform(
+                pixelRatio,
+                0,
+                0,
+                pixelRatio,
+                0,
+                0
+            );
+
+            renderTask = page.render({
+                canvasContext: context,
+                viewport,
+            });
+
+            await renderTask.promise;
+
+            if (!cancelled) {
+                console.log(
+                    "Pranali Jewellers PDF preview rendered successfully."
+                );
+                setPreviewRenderError("");
+            }
+
+        } catch (error) {
+            if (
+                error?.name === "RenderingCancelledException" ||
+                cancelled
+            ) {
+                return;
+            }
+
+            console.error("PDF Preview Rendering Error:", error);
+
+            setPreviewRenderError(
+                "Unable to display PDF preview. Please try again."
+            );
+        }
+    };
+
+    renderPDF();
+
+    return () => {
+        cancelled = true;
+
+        if (renderTask) {
+            try {
+                renderTask.cancel();
+            } catch (error) {
+                console.warn(
+                    "PDF render cancellation:",
+                    error
+                );
+            }
         }
 
-        let cancelled = false;
-        let loadingTask = null;
-        let renderTask = null;
-        let pdfDocument = null;
-
-        const renderPDF = async () => {
-            try {
-                setPreviewRenderError("");
-
-                // Convert PDF Blob into Uint8Array.
-                const buffer =
-                    await previewBlobRef.current.arrayBuffer();
-
-                if (cancelled) return;
-
-                const pdfData = new Uint8Array(buffer);
-
-                // Load PDF using PDF.js.
-                loadingTask = pdfjsLib.getDocument({
-                    data: pdfData,
-                    useWorkerFetch: false,
-                    isEvalSupported: false,
-                });
-
-                pdfDocument = await loadingTask.promise;
-
-                if (cancelled) return;
-
-                // Get first invoice page.
-                const page = await pdfDocument.getPage(1);
-
-                if (cancelled) return;
-
-                const canvas = previewCanvasRef.current;
-
-                if (!canvas) return;
-
-                const context = canvas.getContext("2d", {
-                    alpha: false,
-                });
-
-                if (!context) {
-                    throw new Error(
-                        "Unable to access PDF preview canvas."
-                    );
-                }
-
-                // Original PDF page dimensions.
-                const baseViewport = page.getViewport({
-                    scale: 1,
-                });
-
-                // Get available preview width.
-                const containerWidth =
-                    canvas.parentElement?.clientWidth || 600;
-
-                // Fit invoice to phone or desktop screen.
-                const availableWidth = Math.max(
-                    200,
-                    containerWidth - 20
+        if (loadingTask) {
+            loadingTask.destroy().catch((error) => {
+                console.warn(
+                    "PDF loading cleanup:",
+                    error
                 );
+            });
+        }
+    };
 
-                const scale = Math.max(
-                    0.5,
-                    Math.min(
-                        2,
-                        availableWidth / baseViewport.width
-                    )
-                );
-
-                const viewport = page.getViewport({
-                    scale,
-                });
-
-                // Limit pixel ratio to avoid Android memory issues.
-                const pixelRatio = Math.min(
-                    window.devicePixelRatio || 1,
-                    2
-                );
-
-                // Set actual canvas resolution.
-                canvas.width = Math.floor(
-                    viewport.width * pixelRatio
-                );
-
-                canvas.height = Math.floor(
-                    viewport.height * pixelRatio
-                );
-
-                // Set displayed canvas dimensions.
-                canvas.style.width = `${viewport.width}px`;
-                canvas.style.height = `${viewport.height}px`;
-
-                // Render PDF.
-                renderTask = page.render({
-                    canvasContext: context,
-                    viewport,
-                    transform: [
-                        pixelRatio,
-                        0,
-                        0,
-                        pixelRatio,
-                        0,
-                        0,
-                    ],
-                });
-
-                await renderTask.promise;
-
-                if (!cancelled) {
-                    console.log(
-                        "Pranali Jewellers PDF preview rendered successfully."
-                    );
-                }
-
-            } catch (error) {
-                if (!cancelled) {
-                    console.error(
-                        "PDF Preview Error:",
-                        error
-                    );
-
-                    console.error(
-                        "PDF Error Details:",
-                        error?.message
-                    );
-
-                    setPreviewRenderError(
-                        error?.message ||
-                        "Unable to display PDF preview. Please try again."
-                    );
-                }
-
-            }
-        };
-
-        renderPDF();
-
-        // Cleanup when preview closes or another PDF is loaded.
-        return () => {
-            cancelled = true;
-
-            if (renderTask) {
-                try {
-                    renderTask.cancel();
-                } catch (error) {
-                    console.warn(
-                        "PDF render cancellation:",
-                        error
-                    );
-                }
-            }
-
-            if (loadingTask) {
-                loadingTask.destroy().catch((error) => {
-                    console.warn(
-                        "PDF loading cleanup:",
-                        error
-                    );
-                });
-            }
-
-            if (pdfDocument) {
-                pdfDocument.destroy().catch((error) => {
-                    console.warn(
-                        "PDF document cleanup:",
-                        error
-                    );
-                });
-            }
-        };
-
-    }, [previewOpen, previewUrl]);
-
+}, [previewOpen, previewUrl]);
     // ============================================================
     // DOWNLOAD PDF
     // ============================================================
