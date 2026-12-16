@@ -20,11 +20,12 @@ export default function MobileNav({ active, onNavigate }) {
       {items.map(([name, icon, label]) => (
         <button
           key={name}
+          type="button"
           className={selected === name ? "selected" : ""}
           onClick={() => onNavigate(name)}
           aria-current={selected === name ? "page" : undefined}
         >
-          <span>{icon}</span>
+          <span aria-hidden="true">{icon}</span>
           <small>{label}</small>
         </button>
       ))}

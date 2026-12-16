@@ -1,420 +1,183 @@
-/* ==========================================
-   RESPONSIVE DASHBOARD
-   Desktop | Laptop | Tablet | Mobile
-========================================== */
-
 .dashboard-page {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-    padding: 20px;
-    overflow-x: hidden;
+  display: grid;
+  gap: clamp(16px, 2.2vw, 26px);
 }
 
-.dashboard-page *,
-.dashboard-page *::before,
-.dashboard-page *::after {
-    box-sizing: border-box;
+.dashboard-hero {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+  min-height: 196px;
+  border: 1px solid rgb(47 72 109 / 72%);
+  border-radius: var(--pj-glass-radius);
+  padding: clamp(25px, 4vw, 50px);
+  background:
+    radial-gradient(ellipse at 83% 4%, rgb(189 145 68 / 29%), transparent 54%),
+    linear-gradient(113deg, #152844 5%, #243d60 70%, #2d4769);
+  color: #fff9ed;
+  box-shadow: 0 18px 32px rgb(25 45 77 / 16%), inset 0 1px 0 rgb(255 255 255 / 18%);
 }
 
-/* ==========================================
-   WELCOME HEADER
-========================================== */
-
-.welcome-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    flex-wrap: wrap;
-    margin-bottom: 26px;
+.dashboard-hero::before,
+.dashboard-hero::after {
+  position: absolute;
+  z-index: -1;
+  top: -66px;
+  right: 7%;
+  width: 230px;
+  height: 230px;
+  border: 1px solid rgb(244 211 146 / 25%);
+  border-radius: 34px;
+  transform: rotate(39deg);
+  pointer-events: none;
+  content: "";
 }
 
-.welcome-row h2 {
-    margin: 8px 0 0;
-    overflow-wrap: anywhere;
+.dashboard-hero::after {
+  top: -35px;
+  right: 3%;
+  border-color: rgb(244 211 146 / 15%);
+  background: linear-gradient(144deg, rgb(244 211 146 / 9%), transparent 76%);
 }
 
-.primary-action {
-    flex-shrink: 0;
+.dashboard-page .dashboard-hero h1 {
+  margin: 0;
+  color: inherit;
+  font: 400 clamp(2.25rem, 4.2vw, 4rem)/1.05 var(--pj-display-font);
+  letter-spacing: -.043em;
 }
 
-/* ==========================================
-   METRIC CARDS
-========================================== */
-
-.metric-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
-    width: 100%;
-    margin-bottom: 28px;
+.dashboard-hero p {
+  margin: 10px 0 0;
+  color: #e0e8f4;
+  font-size: clamp(13px, 1.3vw, 15px);
 }
 
-.metric-card {
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 20px;
+.dashboard-hero .dashboard-create {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid #f6dda8;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #f8eed9, #ead09b);
+  color: #192d4d;
+  font-weight: 800;
+  box-shadow: 0 6px 16px rgb(11 22 42 / 24%);
 }
 
-.metric-icon {
-    flex-shrink: 0;
+.dashboard-hero .dashboard-create:hover { background: #fff2d4; }
+.dashboard-create > span { display: inline; font-size: 17px; line-height: 1; }
+.dashboard-page .inline-alert { margin: 0; }
+
+.dashboard-page .metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(10px, 1.5vw, 18px);
+  margin: 0;
 }
 
-.metric-copy {
-    min-width: 0;
+.dashboard-page .metric-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  min-height: 105px;
+  padding: clamp(12px, 1.65vw, 20px);
 }
 
-.metric-copy span,
-.metric-copy strong,
-.metric-copy small {
-    display: block;
-    overflow-wrap: anywhere;
+.dashboard-page .metric-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border: 1px solid rgb(25 45 77 / 7%);
+  border-radius: 12px;
+  background: #eaf0f8;
+  color: var(--sh-primary-light);
+  font-size: 19px;
 }
 
-.metric-copy strong {
-    font-size: clamp(18px, 2vw, 26px);
+.dashboard-page .metric-icon.gold,
+.dashboard-page .metric-icon.peach {
+  background: #f8eed9;
+  color: #805917;
 }
 
-/* ==========================================
-   LATEST GI SECTION
-========================================== */
+.dashboard-page .metric-copy span,
+.dashboard-page .metric-copy small { color: #53647b; font-size: 12px; line-height: 1.35; }
+.dashboard-page .metric-copy span { font-weight: 750; }
 
-.latest-gi-card {
-    width: 100%;
-    min-width: 0;
-    margin-bottom: 26px;
-    overflow: hidden;
+.dashboard-page .metric-copy strong {
+  color: var(--sh-primary);
+  font: 750 clamp(18px, 2vw, 27px)/1.15 var(--pj-ui-font);
+  letter-spacing: -.045em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 
-.latest-gi-card .section-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 15px;
-    flex-wrap: wrap;
-    padding: 20px 22px;
+.dashboard-page .dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: clamp(13px, 1.65vw, 21px);
 }
 
-.latest-gi-card h2 {
-    margin: 6px 0 0;
+.dashboard-page .surface-card {
+  min-width: 0;
+  padding: 0;
 }
 
-.latest-gi-card .table-scroll {
-    width: 100%;
-    max-width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+.dashboard-page .section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 17px clamp(13px, 1.9vw, 23px);
 }
 
-.latest-gi-card table {
-    width: 100%;
-    min-width: 650px;
-    border-collapse: collapse;
+.dashboard-page .section-head h2 {
+  margin: 4px 0 0;
+  font: 750 clamp(16px, 1.6vw, 21px)/1.2 var(--pj-ui-font);
+  letter-spacing: -.035em;
 }
 
-.latest-gi-card th,
-.latest-gi-card td {
-    padding: 14px 16px;
-    text-align: left;
-    white-space: nowrap;
+.dashboard-page .eyebrow { color: #73531b; font-size: 10px; letter-spacing: .11em; }
+.dashboard-page .text-action { padding: 7px 8px; }
+.dashboard-page .text-action:hover { background: #f8eed9; }
+.dashboard-page .table-scroll { overflow-x: auto; overscroll-behavior-inline: contain; }
+
+.dashboard-page table { width: 100%; min-width: max-content; }
+.dashboard-page th,
+.dashboard-page td { padding: 13px clamp(10px, 1.4vw, 19px); white-space: nowrap; }
+.dashboard-page th { font-size: 10px; }
+.dashboard-page td { font-size: 13px; font-variant-numeric: tabular-nums; }
+.dashboard-page tbody tr:last-child td { padding-bottom: 17px; }
+.dashboard-page .strong-cell { color: var(--sh-primary); }
+
+@media (max-width: 1140px) {
+  .dashboard-page .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* ==========================================
-   DASHBOARD LOWER SECTION
-========================================== */
-
-.dashboard-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr);
-    gap: 22px;
-    width: 100%;
-    align-items: stretch;
+@media (max-width: 850px) {
+  .dashboard-page .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.surface-card {
-    min-width: 0;
-    max-width: 100%;
-}
-
-.recent-card,
-.quick-card {
-    min-width: 0;
-    overflow: hidden;
-}
-
-.recent-card .table-scroll {
-    width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-}
-
-.recent-card table {
-    width: 100%;
-    min-width: 500px;
-    border-collapse: collapse;
-}
-
-.recent-card th,
-.recent-card td {
-    padding: 13px 15px;
-    white-space: nowrap;
-}
-
-.quick-card {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-}
-
-.quick-actions-grid {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-}
-
-.quick-actions-grid img {
-    display: block;
-    width: 100%;
-    max-width: 380px;
-    height: auto;
-    object-fit: contain;
-}
-
-/* ==========================================
-   TABLET
-========================================== */
-
-@media (max-width: 1024px) {
-
-    .dashboard-page {
-        padding: 18px;
-    }
-
-    .metric-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
-    }
-
-    .dashboard-grid {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .quick-card {
-        min-height: 250px;
-    }
-
-    .quick-actions-grid img {
-        max-width: 320px;
-    }
-
-}
-
-/* ==========================================
-   MOBILE
-========================================== */
-
-@media (max-width: 600px) {
-
-    .dashboard-page {
-        padding: 12px;
-    }
-
-    /* Welcome */
-
-    .welcome-row {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 15px;
-        margin-bottom: 20px;
-    }
-
-    .welcome-row h2 {
-        font-size: 22px;
-        line-height: 1.35;
-    }
-
-    .primary-action {
-        width: 100%;
-        min-height: 44px;
-        justify-content: center;
-    }
-
-    /* Metrics */
-
-    .metric-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-        margin-bottom: 20px;
-    }
-
-    .metric-card {
-        padding: 13px 10px;
-        gap: 9px;
-        align-items: flex-start;
-    }
-
-    .metric-icon {
-        width: 34px;
-        height: 34px;
-        min-width: 34px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .metric-copy span {
-        font-size: 11px;
-    }
-
-    .metric-copy strong {
-        font-size: 17px;
-        margin: 5px 0;
-    }
-
-    .metric-copy small {
-        font-size: 10px;
-        line-height: 1.4;
-    }
-
-    /* Latest GI */
-
-    .latest-gi-card {
-        margin-bottom: 18px;
-        border-radius: 12px;
-    }
-
-    .latest-gi-card .section-head {
-        padding: 15px;
-        align-items: flex-start;
-    }
-
-    .latest-gi-card h2 {
-        font-size: 17px;
-    }
-
-    .latest-gi-card .text-action {
-        font-size: 12px;
-    }
-
-    .latest-gi-card th,
-    .latest-gi-card td {
-        padding: 12px;
-        font-size: 12px;
-    }
-
-    /* Recent bills */
-
-    .dashboard-grid {
-        gap: 16px;
-    }
-
-    .recent-card .section-head {
-        padding: 15px;
-        gap: 10px;
-        flex-wrap: wrap;
-    }
-
-    .recent-card h2 {
-        font-size: 18px;
-    }
-
-    .recent-card th,
-    .recent-card td {
-        padding: 11px;
-        font-size: 12px;
-    }
-
-    /* Logo */
-
-    .quick-card {
-        min-height: 190px;
-        padding: 18px;
-    }
-
-    .quick-actions-grid img {
-        max-width: 260px;
-    }
-
-    /* Error */
-
-    .inline-alert {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        font-size: 13px;
-    }
-
-}
-
-/* ==========================================
-   SMALL MOBILE
-========================================== */
-
-@media (max-width: 380px) {
-
-    .dashboard-page {
-        padding: 9px;
-    }
-
-    .welcome-row h2 {
-        font-size: 19px;
-    }
-
-    .metric-card {
-        padding: 11px 8px;
-        gap: 7px;
-    }
-
-    .metric-icon {
-        width: 29px;
-        height: 29px;
-        min-width: 29px;
-        font-size: 14px;
-    }
-
-    .metric-copy strong {
-        font-size: 15px;
-    }
-
-    .metric-copy span {
-        font-size: 10px;
-    }
-
-    .metric-copy small {
-        font-size: 9px;
-    }
-
-    .latest-gi-card .section-head,
-    .recent-card .section-head {
-        padding: 12px;
-    }
-
-}
-
-/* ==========================================
-   LARGE DESKTOP
-========================================== */
-
-@media (min-width: 1440px) {
-
-    .dashboard-page {
-        max-width: 1800px;
-        margin: 0 auto;
-        padding: 28px;
-    }
-
-    .metric-grid {
-        gap: 22px;
-    }
-
-    .dashboard-grid {
-        gap: 26px;
-    }
-
+@media (max-width: 560px) {
+  .dashboard-hero { min-height: 0; gap: 15px; padding: 22px 19px; }
+  .dashboard-hero::before, .dashboard-hero::after { right: -100px; }
+  .dashboard-page .metric-card { align-items: flex-start; gap: 8px; min-height: 0; }
+  .dashboard-page .metric-icon { width: 30px; height: 30px; flex-basis: 30px; font-size: 15px; border-radius: 9px; }
+  .dashboard-page .metric-copy span,
+  .dashboard-page .metric-copy small { font-size: 11px; }
+  .dashboard-page .section-head { flex-wrap: wrap; }
 }

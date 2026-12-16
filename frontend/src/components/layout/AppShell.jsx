@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
-import Topbar from "./Topbar.jsx";
+import Topbar, { WorkspaceBrand } from "./Topbar.jsx";
 import MobileNav from "./MobileNav.jsx";
 import DashboardPage from "../../pages/DashboardPage.jsx";
 import MorePage from "../../pages/MorePage.jsx";
@@ -22,9 +22,37 @@ const pageTitles = {
   "GI Customers": "Active Girvi accounts",
   "GI History": "Girvi history",
   "GI Statistics": "Girvi statistics",
+  DailyAccounts: "Daily accounts",
   "WhatsApp Chats": "WhatsApp Customer Support",
   More: "More modules",
 };
+
+const navigationGroups = [
+  { label: "Workspace", items: [["Overview", "⌂", "Dashboard"]] },
+  {
+    label: "Sales",
+    items: [
+      ["New SH Bill", "＋", "New SH Bill"],
+      ["SH Customers", "♙", "SH Customers"],
+    ],
+  },
+  {
+    label: "Girvi",
+    items: [
+      ["New GI", "◇", "New GI"],
+      ["GI Customers", "♧", "GI Customers"],
+      ["GI History", "◷", "GI History"],
+      ["GI Statistics", "▥", "GI Statistics"],
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      ["DailyAccounts", "✎", "Daily Accounts"],
+      ["WhatsApp Chats", "☏", "WhatsApp Chats"],
+    ],
+  },
+];
 
 export default function AppShell({ user, onLogout }) {
   const [active, setActive] = useState("Overview");
@@ -101,22 +129,32 @@ export default function AppShell({ user, onLogout }) {
   }[active];
 
   return (
-    <div className="app-frame app-frame-no-sidebar">
-      <div className="app-main app-main-no-sidebar">
-        <Topbar user={user} title={pageTitles[active] || active} onLogout={onLogout} />
-        <nav className="desktop-module-nav" aria-label="Main navigation">
-          {[
-            ["Overview", "⌂"], ["New SH Bill", "＋"], ["SH Customers", "♙"],
-            ["New GI", "◇"], ["GI Customers", "♧"], ["GI History", "◷"],
-            ["GI Statistics", "▥"], ["DailyAccounts", "✎"], ["WhatsApp Chats", "☏"],
-          ].map(([name, icon]) => (
-            <button key={name} className={active === name ? "desktop-nav-item active" : "desktop-nav-item"} onClick={() => navigate(name)}>
-              <span>{icon}</span>{name}
-            </button>
+    <div className="app-frame workspace-frame">
+      <aside className="workspace-rail">
+        <WorkspaceBrand />
+        <nav className="workspace-nav" aria-label="Main navigation">
+          {navigationGroups.map(({ label, items }) => (
+            <div className="workspace-nav-group" key={label}>
+              <span className="workspace-nav-label">{label}</span>
+              {items.map(([name, icon, label]) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="workspace-nav-item"
+                  aria-current={active === name ? "page" : undefined}
+                  onClick={() => navigate(name)}
+                >
+                  <span className="workspace-nav-icon" aria-hidden="true">{icon}</span>
+                  {label}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
+      </aside>
+      <div className="app-main workspace-main">
+        <Topbar user={user} title={pageTitles[active] || active} onLogout={onLogout} />
         <main className={`page-stage ${active === "Overview" ? "overview-stage" : "module-stage"}`}>
-
           <div className="module-host">{content}</div>
         </main>
         <MobileNav active={active} onNavigate={navigate} />

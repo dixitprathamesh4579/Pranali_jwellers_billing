@@ -1726,13 +1726,9 @@ useEffect(() => {
     return (
         <div className="shbill-container">
 
-            <span className="gi-eyebrow">
-                PRANALI JEWELLERS
-            </span>
-
-            <h2>
-                <em>Create New Customer Bill</em>
-            </h2>
+            <header className="shbill-hero-heading">
+                <h1>Create New Customer Bill</h1>
+            </header>
 
             <form
                 className="shbill-layout"

@@ -29,6 +29,7 @@ const modules = [
     },
     {
         name: "DailyAccounts",
+        label: "Daily Accounts",
         icon: "✎",
         desc: "Manage daily transactions",
         tone: "sky",
@@ -61,15 +62,7 @@ export default function MorePage({ onNavigate, onLogout, user }) {
 
             <div className="more-welcome">
 
-                <span className="eyebrow">
-                    PRANALI JEWELLERS
-                </span>
-
-                <h1>More workspace tools</h1>
-
-                <p>
-                    Everything else you need to manage your shop.
-                </p>
+                <h1>More modules</h1>
 
             </div>
 
@@ -88,19 +81,20 @@ export default function MorePage({ onNavigate, onLogout, user }) {
 
                         <span
                             className={`more-module-icon ${module.tone}`}
+                            aria-hidden="true"
                         >
                             {module.icon}
                         </span>
 
                         <span className="more-module-copy">
 
-                            <strong>{module.name}</strong>
+                            <strong>{module.label || module.name}</strong>
 
                             <small>{module.desc}</small>
 
                         </span>
 
-                        <i>›</i>
+                        <i aria-hidden="true">›</i>
 
                     </button>
 

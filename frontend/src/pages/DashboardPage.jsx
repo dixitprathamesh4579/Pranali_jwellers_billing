@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../utils/api.js";
 import "./Dashboard.css";
-import pranaliLogo from "../assets/pranali-jewellers-logo.png?inline";
 
 // ==========================================
 // HELPERS
@@ -233,7 +232,7 @@ export default function DashboardPage({ onNavigate }) {
             value: money(data.sales),
             icon: "▤",
             color: "gold",
-            note: "Across fetched bills",
+            note: "Total billed amount",
         },
 
         {
@@ -253,7 +252,7 @@ export default function DashboardPage({ onNavigate }) {
         },
 
         {
-            label: "Completed GI",
+            label: "Completed Girvi",
             value: data.completed,
             icon: "✓",
             color: "lavender",
@@ -276,29 +275,19 @@ export default function DashboardPage({ onNavigate }) {
                 WELCOME HEADER
             ---------------------------------- */}
 
-            <div className="welcome-row">
-
+            <header className="dashboard-hero">
                 <div>
-
-                    <span className="gi-eyebrow">
-                        PRANALI JEWELLERS
-                    </span>
-
-                    <h2>
-                        <em>Pranali Jewellers Dashboard</em>
-                    </h2>
-
+                    <h1>Store overview</h1>
+                    <p>Sales and Girvi activity at a glance.</p>
                 </div>
 
                 <button
-                    className="primary-action"
+                    className="primary-action dashboard-create"
                     onClick={() => onNavigate("New SH Bill")}
                 >
-                    ＋ <span>Create bill</span>
+                    <span aria-hidden="true">＋</span> Create bill
                 </button>
-
-            </div>
-
+            </header>
 
             {/* ----------------------------------
                 ERROR MESSAGE
@@ -336,6 +325,7 @@ export default function DashboardPage({ onNavigate }) {
 
                         <div
                             className={`metric-icon ${card.color}`}
+                            aria-hidden="true"
                         >
                             {card.icon}
                         </div>
@@ -626,26 +616,6 @@ export default function DashboardPage({ onNavigate }) {
                     </div>
 
                 </section>
-
-                <section className="surface-card quick-card">
-
-                    <div className="quick-actions-grid">
-
-                        <img
-                            src={pranaliLogo}
-                            alt="Pranali Jewellers Logo"
-                            style={{
-                                width: "100%",
-                                maxWidth: "100%",
-                                height: "auto",
-                                objectFit: "contain"
-                            }}
-                        />
-
-                    </div>
-
-                </section>
-
 
             </div>
 

@@ -627,11 +627,12 @@ function GICustomer() {
         <div className="gi-customer-page">
 
 
-            <div>
-                <span className="gi-eyebrow">PRANALI JEWELLERS</span>
-                <h2><em>Girvi Customer Management</em></h2>
-
-            </div>
+            <header className="gi-customer-header">
+                <div>
+                    <span className="gi-eyebrow">PRANALI JEWELLERS</span>
+                    <h2><em>Girvi Customer Management</em></h2>
+                </div>
+            </header>
 
             {/* Summary Cards */}
             <div className="gi-customer-stats">

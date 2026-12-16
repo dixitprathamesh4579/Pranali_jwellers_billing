@@ -103,89 +103,105 @@ export default function Login({ onLogin }) {
   }
 
   return (
-    <div className="login-page">
-      <div className="login-card">
-        <div className="shop-logo">✦</div>
+    <main className="login-page">
+      <div className="login-shell">
+        <div className="login-brand-panel">
+          <div className="login-brand">
+            <span className="login-brand-mark" aria-hidden="true">✧</span>
+            <span>Pranali<small>Jewellers</small></span>
+          </div>
+          <p>Jewellery <br />billing</p>
+        </div>
 
-        <h1>Jewellery Billing</h1>
+        <section className="login-card" aria-labelledby="login-title">
+          <div className="login-content">
+            <ol className="login-steps" aria-label="Sign-in progress">
+              <li aria-current={!otpSent ? "step" : undefined}>
+                <span aria-hidden="true">{otpSent ? "✓" : "1"}</span> Email
+              </li>
+              <li aria-current={otpSent ? "step" : undefined}>
+                <span aria-hidden="true">2</span> Verify code
+              </li>
+            </ol>
 
-        <p className="subtitle">
-          Secure access to your jewellery shop
-        </p>
-
-        {!otpSent ? (
-          <form onSubmit={sendOtp}>
-            <label htmlFor="email">Authorized Gmail Address</label>
-
-            <input
-              id="email"
-              type="email"
-              placeholder="Enter your Gmail address"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              required
-            />
-
-            <button type="submit" disabled={loading}>
-              {loading ? "Sending OTP..." : "Send OTP"}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={verifyOtp}>
-            <p className="email-info">
-              Enter the six-digit OTP sent to <strong>{email}</strong>
+            <h1 id="login-title">{otpSent ? "Check your email" : "Sign in"}</h1>
+            <p className="login-intro">
+              {otpSent ? (
+                <>Enter the six-digit code sent to <strong>{email}</strong>.</>
+              ) : (
+                "Enter your authorized Gmail address to receive a one-time code."
+              )}
             </p>
 
-            <label htmlFor="otp">Verification Code</label>
+            {!otpSent ? (
+              <form onSubmit={sendOtp}>
+                <label htmlFor="email">Gmail address</label>
+                <input
+                  id="email"
+                  type="email"
+                  placeholder="you@gmail.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  required
+                />
+                <button className="login-submit" type="submit" disabled={loading}>
+                  {loading ? "Sending OTP..." : "Send OTP"}
+                  <span aria-hidden="true">→</span>
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={verifyOtp}>
+                <label htmlFor="otp">Verification code</label>
+                <input
+                  id="otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="000000"
+                  value={otp}
+                  onChange={(e) =>
+                    setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  maxLength={6}
+                  required
+                />
+                <button
+                  className="login-submit"
+                  type="submit"
+                  disabled={loading || otp.length !== 6}
+                >
+                  {loading ? "Verifying..." : "Verify OTP"}
+                  <span aria-hidden="true">→</span>
+                </button>
+                <button
+                  type="button"
+                  className="login-change-email"
+                  onClick={() => {
+                    setOtpSent(false);
+                    setOtp("");
+                    setMessage("");
+                    setError(false);
+                  }}
+                >
+                  <span aria-hidden="true">←</span> Change email
+                </button>
+              </form>
+            )}
 
-            <input
-              id="otp"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              placeholder="Enter 6-digit OTP"
-              value={otp}
-              onChange={(e) =>
-                setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
-              }
-              maxLength={6}
-              required
-            />
+            {message && (
+              <p
+                className={`login-notice ${error ? "login-notice-error" : "login-notice-success"}`}
+                role="status"
+              >
+                {message}
+              </p>
+            )}
 
-            <button
-              type="submit"
-              disabled={loading || otp.length !== 6}
-            >
-              {loading ? "Verifying..." : "Verify OTP"}
-            </button>
-
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => {
-                setOtpSent(false);
-                setOtp("");
-                setMessage("");
-                setError(false);
-              }}
-            >
-              Change Email
-            </button>
-          </form>
-        )}
-
-        {message && (
-          <p
-            className={error ? "error-message" : "success-message"}
-            role="status"
-          >
-            {message}
-          </p>
-        )}
-
-        <p className="footer-text">Authorized access only</p>
+            <p className="login-footer">Authorized access only</p>
+          </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }
