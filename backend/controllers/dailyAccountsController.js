@@ -422,6 +422,8 @@ const getMonthlySummary = async (req, res) => {
 // Download a monthly or calendar-year transaction report.
 const downloadReport = async (req, res) => {
     try {
+
+        
         const year = Number(req.query.year);
 
         const month =
@@ -432,8 +434,8 @@ const downloadReport = async (req, res) => {
         // Validate reporting period
         if (
             !Number.isInteger(year) ||
-            year < 2000 ||
-            year > 9998 ||
+            year < 2026 ||
+            year > 3000 ||
             (
                 month !== null &&
                 (
@@ -445,7 +447,7 @@ const downloadReport = async (req, res) => {
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Please provide a valid month and year."
+                message: "Please provide a valid month and year.(year > 2026)"
             });
         }
 

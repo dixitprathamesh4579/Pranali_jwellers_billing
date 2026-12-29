@@ -41,9 +41,34 @@ export default function DailyAccounts() {
     const toast = useToast();
     const [transactions, setTransactions] = useState([]);
     const [summary, setSummary] = useState({ totalCredit: 0, totalDebit: 0, netBalance: 0 });
-    const [selectedMonth, setSelectedMonth] = useState(monthKey(new Date()));
-    const [reportYear, setReportYear] = useState(new Date().getFullYear());
-    const [downloading, setDownloading] = useState(false);
+    // Daily Accounts overview month
+
+    const [selectedMonth, setSelectedMonth] =
+        useState(monthKey(new Date()));
+
+
+    // PDF Report State
+
+    const currentYear = Math.max(
+        2026,
+        new Date().getFullYear()
+    );
+
+    const currentMonth =
+        new Date().getMonth() + 1;
+
+    const [reportMonth, setReportMonth] =
+        useState(currentMonth);
+
+    const [monthlyYear, setMonthlyYear] =
+        useState(currentYear);
+
+    const [reportYear, setReportYear] =
+        useState(currentYear);
+
+    const [downloading, setDownloading] =
+        useState(false);
+
     const [filter, setFilter] = useState("ALL");
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -104,37 +129,80 @@ export default function DailyAccounts() {
     }, [transactions, selectedMonth, filter]);
 
 
-    const downloadReport = async (yearly) => {
-        setDownloading(true);
+    const downloadReport = async (type) => {
 
-        try {
-            const query = yearly
-                ? `year=${reportYear}`
-                : `year=${year}&month=${month}`;
+        const selectedYear =
+            type === "monthly"
+                ? Number(monthlyYear)
+                : Number(reportYear);
 
-            const response = await apiFetch(
-                `/daily-accounts/report/pdf?${query}`
+        // Validate year
+
+        if (
+            !Number.isInteger(selectedYear) ||
+            selectedYear < 2026 ||
+            selectedYear > 9999
+        ) {
+            toast.error(
+                "Please enter a year between 2026 and 9999"
             );
+            return;
+        }
+
+        // Validate month
+
+        if (
+            type === "monthly" &&
+            (
+                !Number.isInteger(reportMonth) ||
+                reportMonth < 1 ||
+                reportMonth > 12
+            )
+        ) {
+            toast.error(
+                "Please select a valid month"
+            );
+            return;
+        }
+        try {
+
+            setDownloading(true);
+
+            let url =
+                `/daily-accounts/report/pdf?year=${selectedYear}`;
+
+            if (type === "monthly") {
+                url += `&month=${reportMonth}`;
+            }
+
+            const response = await apiFetch(url);
 
             if (!response.ok) {
-                const data = await response.json();
+
+                const error = await response
+                    .json()
+                    .catch(() => ({}));
 
                 throw new Error(
-                    data.message || "PDF download failed."
+                    error.message ||
+                    "Failed to download PDF"
                 );
             }
 
             const blob = await response.blob();
 
-            const url = URL.createObjectURL(blob);
+            const pdfUrl =
+                window.URL.createObjectURL(blob);
 
-            const link = document.createElement("a");
+            const link =
+                document.createElement("a");
 
-            link.href = url;
+            link.href = pdfUrl;
 
-            link.download = yearly
-                ? `daily-accounts-${reportYear}.pdf`
-                : `daily-accounts-${selectedMonth}.pdf`;
+            link.download =
+                type === "monthly"
+                    ? `Daily_Accounts_${reportMonth}_${selectedYear}.pdf`
+                    : `Daily_Accounts_${selectedYear}.pdf`;
 
             document.body.appendChild(link);
 
@@ -142,21 +210,28 @@ export default function DailyAccounts() {
 
             link.remove();
 
-            setTimeout(() => {
-                URL.revokeObjectURL(url);
-            }, 1000);
+            window.URL.revokeObjectURL(pdfUrl);
 
-            toast.success("PDF downloaded successfully.");
+            toast.success(
+                "PDF downloaded successfully"
+            );
 
         } catch (error) {
-            console.error("PDF Download Error:", error);
+
+            console.error(
+                "PDF Download Error:",
+                error
+            );
 
             toast.error(
-                error.message || "Unable to download PDF."
+                error.message ||
+                "Failed to download PDF"
             );
 
         } finally {
+
             setDownloading(false);
+
         }
     };
     const openAddForm = () => {
@@ -289,164 +364,190 @@ export default function DailyAccounts() {
             </div>
 
 
-            <section className="da-report-panel">
+            {/* PDF REPORT SECTION */}
 
-                {/* Report Heading */}
-                <div className="da-report-heading">
+            <div className="pdf-report-section">
 
-                    <div>
-                        <span className="da-eyebrow">
-                            ACCOUNT REPORTS
-                        </span>
+                <h3>Download PDF Reports</h3>
 
-                        <h3>Download PDF Reports</h3>
+                <div className="pdf-report-grid">
+
+                    {/* MONTHLY REPORT */}
+
+                    <div className="pdf-report-card">
+
+                        <h4>Monthly Report</h4>
 
                         <p>
-                            Download monthly and yearly account reports
-                            with complete financial summaries.
+                            Download selected month's transactions
+                            and financial summary.
                         </p>
-                    </div>
 
-                    <span className="da-report-format">
-                        PDF
-                    </span>
+                        <div className="pdf-report-inputs">
 
-                </div>
+                            {/* SELECT MONTH */}
 
-                <div className="da-report-grid">
+                            <div className="pdf-input-group">
 
-                    {/* Monthly Report */}
-                    <div className="da-report-option">
+                                <label>Select Month</label>
 
-                        <div className="da-report-icon">
-                            <svg
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                            >
-                                <rect
-                                    x="3"
-                                    y="5"
-                                    width="18"
-                                    height="16"
-                                    rx="2"
+                                <select
+                                    value={reportMonth}
+                                    onChange={(e) =>
+                                        setReportMonth(
+                                            Number(e.target.value)
+                                        )
+                                    }
+                                >
+
+                                    <option value={1}>January</option>
+
+                                    <option value={2}>February</option>
+
+                                    <option value={3}>March</option>
+
+                                    <option value={4}>April</option>
+
+                                    <option value={5}>May</option>
+
+                                    <option value={6}>June</option>
+
+                                    <option value={7}>July</option>
+
+                                    <option value={8}>August</option>
+
+                                    <option value={9}>September</option>
+
+                                    <option value={10}>October</option>
+
+                                    <option value={11}>November</option>
+
+                                    <option value={12}>December</option>
+
+                                </select>
+
+                            </div>
+
+
+                            {/* SELECT YEAR */}
+
+                            <div className="pdf-input-group">
+
+                                <label>Select Year</label>
+
+                                <input
+                                    type="number"
+                                    min="2026"
+                                    max="9999"
+                                    placeholder="Enter Year"
+                                    value={monthlyYear}
+                                    onChange={(e) =>
+                                        setMonthlyYear(
+                                            e.target.value
+                                        )
+                                    }
                                 />
 
-                                <path d="M16 3v4M8 3v4M3 10h18" />
+                                <small>
+                                    Minimum year: 2026
+                                </small>
 
-                                <path d="M8 14h2m4 0h2m-8 4h2" />
-                            </svg>
-                        </div>
-
-                        <div className="da-report-info">
-
-                            <strong>Monthly Report</strong>
-
-                            <small>
-                                {monthLabel}
-                            </small>
-
-                            <p>
-                                Monthly credit, debit, balance and
-                                transaction history.
-                            </p>
+                            </div>
 
                         </div>
+
+
+                        {/* DOWNLOAD MONTHLY PDF */}
 
                         <button
-                            type="button"
-                            className="da-primary-btn da-download-btn"
-                            disabled={downloading || !selectedMonth}
-                            onClick={() => downloadReport(false)}
+                            className="pdf-download-btn"
+                            disabled={
+                                downloading ||
+                                !monthlyYear ||
+                                Number(monthlyYear) < 2026 ||
+                                Number(monthlyYear) > 9999
+                            }
+                            onClick={() =>
+                                downloadReport("monthly")
+                            }
                         >
+
                             {downloading
-                                ? "Preparing PDF..."
+                                ? "Downloading..."
                                 : "Download Monthly PDF"}
+
                         </button>
 
                     </div>
 
-                    {/* Yearly Report */}
-                    <div className="da-report-option">
 
-                        <div className="da-report-icon">
+                    {/* YEARLY REPORT */}
 
-                            <svg
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                            >
-                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <div className="pdf-report-card">
 
-                                <path d="M14 2v6h6" />
+                        <h4>Yearly Report</h4>
 
-                                <path d="M8 13h8M8 17h8" />
-                            </svg>
+                        <p>
+                            Download complete yearly transactions,
+                            monthly summaries and annual totals.
+                        </p>
 
-                        </div>
+                        <div className="pdf-report-inputs">
 
-                        <div className="da-report-info">
+                            {/* SELECT YEAR */}
 
-                            <strong>Yearly Report</strong>
+                            <div className="pdf-input-group">
 
-                            <small>
-                                January to December
-                            </small>
+                                <label>Select Year</label>
 
-                            <p>
-                                All 12 monthly summaries, yearly totals
-                                and transaction history.
-                            </p>
+                                <input
+                                    type="number"
+                                    min="2026"
+                                    max="9999"
+                                    placeholder="Enter Year"
+                                    value={reportYear}
+                                    onChange={(e) =>
+                                        setReportYear(
+                                            e.target.value
+                                        )
+                                    }
+                                />
 
-                        </div>
+                                <small>
+                                    Minimum year: 2026
+                                </small>
 
-                        <div className="da-year-selector">
-
-                            <label htmlFor="reportYear">
-                                Select Report Year
-                            </label>
-
-                            <input
-                                id="reportYear"
-                                type="number"
-                                min="2000"
-                                max="9998"
-                                value={reportYear}
-                                onChange={(e) =>
-                                    setReportYear(Number(e.target.value))
-                                }
-                            />
+                            </div>
 
                         </div>
+
+
+                        {/* DOWNLOAD YEARLY PDF */}
 
                         <button
-                            type="button"
-                            className="da-secondary-btn da-download-btn"
+                            className="pdf-download-btn"
                             disabled={
                                 downloading ||
-                                !Number.isInteger(reportYear) ||
-                                reportYear < 2000 ||
-                                reportYear > 9998
+                                !reportYear ||
+                                Number(reportYear) < 2026 ||
+                                Number(reportYear) > 9999
                             }
-                            onClick={() => downloadReport(true)}
+                            onClick={() =>
+                                downloadReport("yearly")
+                            }
                         >
+
                             {downloading
-                                ? "Preparing PDF..."
+                                ? "Downloading..."
                                 : "Download Yearly PDF"}
+
                         </button>
 
                     </div>
 
                 </div>
 
-            </section>
-
+            </div>
             {error && <div className="da-error" role="alert">{error}</div>}
 
             {showForm && (
