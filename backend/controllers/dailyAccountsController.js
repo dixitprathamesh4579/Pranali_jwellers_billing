@@ -421,76 +421,445 @@ const getMonthlySummary = async (req, res) => {
 
 // Download a monthly or calendar-year transaction report.
 const downloadReport = async (req, res) => {
-    const year = Number(req.query.year);
-    const month = req.query.month === undefined ? null : Number(req.query.month);
-    if (!Number.isInteger(year) || year < 2000 || year > 9998 ||
-        (month !== null && (!Number.isInteger(month) || month < 1 || month > 12))) {
-        return res.status(400).json({ success: false, message: "Invalid report period." });
-    }
-    const start = `${year}-${String(month || 1).padStart(2, "0")}-01`;
-    const end = month === null || month === 12
-        ? `${year + 1}-01-01`
-        : `${year}-${String(month + 1).padStart(2, "0")}-01`;
     try {
-        const [rows] = await pool.execute(
-            `SELECT id, DATE_FORMAT(transaction_date, '%Y-%m-%d') AS transaction_date,
-             amount, transaction_type, reason, e_type FROM daily_transactions
-             WHERE transaction_date >= ? AND transaction_date < ?
-             ORDER BY transaction_date ASC, id ASC`, [start, end]
-        );
-        const credit = rows.filter(r => r.transaction_type === "CREDIT").reduce((s,r) => s + Number(r.amount), 0);
-        const debit = rows.filter(r => r.transaction_type === "DEBIT").reduce((s,r) => s + Number(r.amount), 0);
-        const period = month === null ? String(year) : `${String(month).padStart(2,"0")}-${year}`;
-        const amount = v => "Rs. " + Number(v).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2});
-        const doc = new PDFDocument({ size: "A4", margin: 40, info: { Title: `Daily Accounts ${period}` } });
-        res.setHeader("Content-Type", "application/pdf");
-        res.setHeader("Content-Disposition", `attachment; filename="daily-accounts-${period}.pdf"`);
-        doc.pipe(res);
-        doc.font("Helvetica-Bold").fontSize(20).text("PRANALI JEWELLERS");
-        doc.font("Helvetica").fontSize(13).text(`Daily Accounts Report - ${period}`);
-        doc.moveDown().fontSize(11).text(`Total Credit: ${amount(credit)}`);
-        doc.text(`Total Debit: ${amount(debit)}`);
-        doc.text(`Net Balance: ${amount(credit-debit)}`);
-        doc.text(`Transactions: ${rows.length}`);
-        doc.moveDown();
-        const columns = [
-            {label:"ID", key:"id", width:38},
-            {label:"Date", key:"transaction_date", width:72},
-            {label:"Type", key:"transaction_type", width:58},
-            {label:"Category", key:"e_type", width:70},
-            {label:"Amount", key:"amount", width:95},
-            {label:"Reason", key:"reason", width:182}
-        ];
-        const header = () => {
-            let x = 40;
-            doc.font("Helvetica-Bold").fontSize(9);
-            columns.forEach(c => { doc.text(c.label,x,doc.y,{continued:true,width:c.width}); x += c.width; });
-            doc.text("");
-            doc.moveDown(0.3);
-        };
-        header();
-        doc.font("Helvetica").fontSize(9);
-        if (!rows.length) doc.text("No transactions found for this period.");
-        for (const r of rows) {
-            const reason = String(r.reason || "-").replace(/[^\x20-\x7E]/g, "?");
-            const height = Math.max(14, doc.heightOfString(reason,{width:182}) + 4);
-            if (doc.y + height > doc.page.height - 45) { doc.addPage(); header(); }
-            const y = doc.y;
-            let x = 40;
-            columns.forEach(c => {
-                doc.text(c.key === "amount" ? amount(r[c.key]) : c.key === "reason" ? reason : String(r[c.key] ?? "-"),x,y,{width:c.width});
-                x += c.width;
+        const year = Number(req.query.year);
+
+        const month =
+            req.query.month === undefined
+                ? null
+                : Number(req.query.month);
+
+        // Validate reporting period
+        if (
+            !Number.isInteger(year) ||
+            year < 2000 ||
+            year > 9998 ||
+            (
+                month !== null &&
+                (
+                    !Number.isInteger(month) ||
+                    month < 1 ||
+                    month > 12
+                )
+            )
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid month and year."
             });
-            doc.y = y + height;
         }
+
+        const monthNames = [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December"
+        ];
+
+        const startMonth = month || 1;
+
+        const startDate =
+            `${year}-${String(startMonth).padStart(2, "0")}-01`;
+
+        let endDate;
+
+        if (month === null || month === 12) {
+            endDate = `${year + 1}-01-01`;
+        } else {
+            endDate =
+                `${year}-${String(month + 1).padStart(2, "0")}-01`;
+        }
+
+        // Fetch all transactions for selected period
+        const [rows] = await pool.execute(
+            `SELECT
+                id,
+                DATE_FORMAT(transaction_date, '%Y-%m-%d')
+                    AS transaction_date,
+                amount,
+                transaction_type,
+                e_type,
+                reason
+             FROM daily_transactions
+             WHERE transaction_date >= ?
+             AND transaction_date < ?
+             ORDER BY transaction_date ASC, id ASC`,
+            [startDate, endDate]
+        );
+
+        // Prepare all 12 months
+        const monthlyData = monthNames.map(name => ({
+            name,
+            credit: 0,
+            debit: 0
+        }));
+
+        // Calculate monthly credit and debit
+        rows.forEach(transaction => {
+            const transactionMonth =
+                Number(transaction.transaction_date.slice(5, 7)) - 1;
+
+            const amount = Number(transaction.amount || 0);
+
+            if (transaction.transaction_type === "CREDIT") {
+                monthlyData[transactionMonth].credit += amount;
+            }
+
+            if (transaction.transaction_type === "DEBIT") {
+                monthlyData[transactionMonth].debit += amount;
+            }
+        });
+
+        // Monthly report = one month
+        // Yearly report = all twelve months
+        const selectedMonths =
+            month === null
+                ? monthlyData
+                : [monthlyData[month - 1]];
+
+        const totalCredit = selectedMonths.reduce(
+            (sum, item) => sum + item.credit,
+            0
+        );
+
+        const totalDebit = selectedMonths.reduce(
+            (sum, item) => sum + item.debit,
+            0
+        );
+
+        const netBalance = totalCredit - totalDebit;
+
+        const reportPeriod =
+            month === null
+                ? `${year}`
+                : `${monthNames[month - 1]} ${year}`;
+
+        const fileName =
+            month === null
+                ? `daily-accounts-${year}.pdf`
+                : `daily-accounts-${year}-${String(month).padStart(2, "0")}.pdf`;
+
+        // Format amount in Indian currency style.
+        // Rs. is used for compatibility with built-in PDF fonts.
+        const formatMoney = value =>
+            `Rs. ${Number(value || 0).toLocaleString("en-IN", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            })}`;
+
+        const formatDate = value => {
+            const [yyyy, mm, dd] = value.split("-");
+            return `${dd}-${mm}-${yyyy}`;
+        };
+
+        const cleanText = value =>
+            String(value || "-")
+                .replace(/[^\x20-\x7E]/g, "?");
+
+        // Create PDF
+        const doc = new PDFDocument({
+            size: "A4",
+            margin: 40,
+            info: {
+                Title: `Daily Accounts Report - ${reportPeriod}`,
+                Author: "Pranali Jewellers"
+            }
+        });
+
+        // Theme colors
+        const NAVY = "#192d4d";
+        const GOLD = "#bd9144";
+        const TEXT = "#26364d";
+        const BORDER = "#dce3ec";
+        const LIGHT = "#f7f5f0";
+        const WHITE = "#ffffff";
+
+        const left = 40;
+        const width = doc.page.width - 80;
+        const bottom = doc.page.height - 40;
+
+        let y = 40;
+        let pageNumber = 0;
+
+        // PDF page heading
+        function addReportHeader(firstPage = false) {
+            if (!firstPage) {
+                doc.addPage();
+            }
+
+            pageNumber++;
+            y = 40;
+
+            const headerHeight = firstPage ? 72 : 45;
+
+            doc.rect(
+                left,
+                y,
+                width,
+                headerHeight
+            ).fill(NAVY);
+
+            doc.rect(
+                left,
+                y,
+                4,
+                headerHeight
+            ).fill(GOLD);
+
+            doc.fillColor(WHITE)
+                .font("Helvetica-Bold")
+                .fontSize(firstPage ? 22 : 14)
+                .text(
+                    "PRANALI JEWELLERS",
+                    left + 15,
+                    y + 10,
+                    { width: width - 30 }
+                );
+
+            doc.fillColor("#f4d69a")
+                .font("Helvetica")
+                .fontSize(10)
+                .text(
+                    firstPage
+                        ? `DAILY ACCOUNTS REPORT | ${reportPeriod}`
+                        : `${reportPeriod} | Continued`,
+                    left + 15,
+                    y + (firstPage ? 45 : 28),
+                    { width: width - 30 }
+                );
+
+            y += headerHeight + 18;
+
+            doc.fillColor(TEXT);
+        }
+
+        // Section title
+        function addSection(title) {
+            if (y + 35 > bottom) {
+                addReportHeader();
+            }
+
+            doc.fillColor(NAVY)
+                .font("Helvetica-Bold")
+                .fontSize(13)
+                .text(title, left, y, { width });
+
+            y += 24;
+        }
+
+        // Reusable table function
+        function drawTable(headers, columnWidths, records, aligns = []) {
+
+            function drawRow(cells, isHeader = false, isTotal = false) {
+
+                const font =
+                    isHeader || isTotal
+                        ? "Helvetica-Bold"
+                        : "Helvetica";
+
+                doc.font(font).fontSize(9);
+
+                const rowHeight = Math.max(
+                    26,
+                    ...cells.map((value, index) =>
+                        doc.heightOfString(String(value), {
+                            width: columnWidths[index] - 12
+                        }) + 12
+                    )
+                );
+
+                // Start new page if row does not fit
+                if (y + rowHeight > bottom) {
+                    addReportHeader();
+
+                    if (!isHeader) {
+                        drawRow(headers, true);
+                    }
+                }
+
+                let x = left;
+
+                cells.forEach((value, index) => {
+
+                    const background = isHeader
+                        ? NAVY
+                        : isTotal
+                            ? LIGHT
+                            : WHITE;
+
+                    doc.rect(
+                        x,
+                        y,
+                        columnWidths[index],
+                        rowHeight
+                    ).fillAndStroke(background, BORDER);
+
+                    doc.fillColor(isHeader ? WHITE : TEXT)
+                        .font(font)
+                        .fontSize(9)
+                        .text(
+                            String(value),
+                            x + 6,
+                            y + 6,
+                            {
+                                width: columnWidths[index] - 12,
+                                height: rowHeight - 10,
+                                align: aligns[index] || "left"
+                            }
+                        );
+
+                    x += columnWidths[index];
+                });
+
+                y += rowHeight;
+            }
+
+            // Table heading
+            drawRow(headers, true);
+
+            // Table rows
+            records.forEach(record => {
+                drawRow(
+                    record.cells,
+                    false,
+                    Boolean(record.total)
+                );
+            });
+
+            y += 20;
+        }
+
+        // Start first page
+        addReportHeader(true);
+
+        // =====================================
+        // MONTHLY / YEARLY SUMMARY TABLE
+        // =====================================
+
+        addSection(
+            month === null
+                ? "MONTHLY SUMMARY - ALL 12 MONTHS"
+                : "MONTHLY ACCOUNT SUMMARY"
+        );
+
+        const summaryRows = selectedMonths.map(item => ({
+            cells: [
+                item.name,
+                formatMoney(item.credit),
+                formatMoney(item.debit),
+                formatMoney(item.credit - item.debit)
+            ]
+        }));
+
+        // Add final total row
+        summaryRows.push({
+            total: true,
+            cells: [
+                month === null
+                    ? "YEAR TOTAL"
+                    : "MONTH TOTAL",
+                formatMoney(totalCredit),
+                formatMoney(totalDebit),
+                formatMoney(netBalance)
+            ]
+        });
+
+        drawTable(
+            [
+                "Month",
+                "Total Credit",
+                "Total Debit",
+                "Net Balance"
+            ],
+            [125, 130, 130, width - 385],
+            summaryRows,
+            ["left", "right", "right", "right"]
+        );
+
+        // =====================================
+        // TRANSACTION HISTORY TABLE
+        // =====================================
+
+        addSection(
+            `TRANSACTION HISTORY (${rows.length} RECORDS)`
+        );
+
+        const transactionRows = rows.map(transaction => ({
+            cells: [
+                formatDate(transaction.transaction_date),
+                cleanText(transaction.transaction_type),
+                cleanText(transaction.e_type),
+                formatMoney(transaction.amount),
+                cleanText(transaction.reason)
+            ]
+        }));
+
+        // Display message when no records exist
+        if (transactionRows.length === 0) {
+            transactionRows.push({
+                cells: [
+                    "No transactions found",
+                    "",
+                    "",
+                    "",
+                    ""
+                ]
+            });
+        }
+
+        drawTable(
+            [
+                "Date",
+                "Type",
+                "Category",
+                "Amount",
+                "Reason"
+            ],
+            [76, 60, 78, 90, width - 304],
+            transactionRows,
+            ["left", "left", "left", "right", "left"]
+        );
+
+        // Finish PDF
+        res.setHeader(
+            "Content-Type",
+            "application/pdf"
+        );
+
+        res.setHeader(
+            "Content-Disposition",
+            `attachment; filename="${fileName}"`
+        );
+
+        doc.on("error", error => {
+            console.error("PDF Stream Error:", error);
+            res.destroy(error);
+        });
+
+        doc.pipe(res);
         doc.end();
+
     } catch (error) {
-        console.error("Report download error:", error);
-        if (!res.headersSent) return res.status(500).json({success:false,message:"Failed to generate report."});
+        console.error("Download Report Error:", error);
+
+        if (!res.headersSent) {
+            return res.status(500).json({
+                success: false,
+                message: "Failed to generate PDF report."
+            });
+        }
+
         res.destroy();
     }
 };
-
 // ==========================================
 // EXPORT CONTROLLERS
 // ==========================================

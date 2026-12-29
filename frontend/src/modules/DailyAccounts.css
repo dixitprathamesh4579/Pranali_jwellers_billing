@@ -496,6 +496,7 @@
 ========================================= */
 
 @media (max-width: 600px) {
+
     .da-heading,
     .da-period-bar,
     .da-history-heading {
@@ -559,6 +560,7 @@
 ========================================= */
 
 @media (prefers-reduced-motion: reduce) {
+
     .da-page *,
     .da-page *::before,
     .da-page *::after {
@@ -579,12 +581,14 @@
     color: #26364d;
     font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
 }
+
 .da-heading h2 em,
 .da-period-bar h2,
 .da-history-heading h2,
 .da-modal-heading h2 {
     color: #192d4d;
 }
+
 .da-period-bar,
 .da-summary-card,
 .da-history-panel,
@@ -593,24 +597,29 @@
     border-color: #e5eaf1;
     box-shadow: 0 3px 14px rgba(23, 43, 73, 0.05);
 }
+
 .da-primary-btn {
     background: #192d4d;
     border-color: #192d4d;
     color: #ffffff;
 }
+
 .da-primary-btn:hover {
     background: #29466b;
     border-color: #29466b;
 }
+
 .da-secondary-btn {
     background: #f8eed9;
     border-color: #e5d4b3;
     color: #192d4d;
 }
+
 .da-secondary-btn:hover {
     background: #f1e3c7;
     border-color: #d8c39c;
 }
+
 .da-period-bar input:focus,
 .da-history-heading select:focus,
 .da-modal input:focus,
@@ -619,19 +628,282 @@
     border-color: #bd9144;
     box-shadow: 0 0 0 3px rgba(189, 145, 68, 0.14);
 }
+
 .da-table th {
     background: #f7f5f0;
     color: #68758a;
 }
+
 .da-table td {
     color: #26364d;
     border-color: #edf0f4;
 }
+
 .da-table tbody tr:hover {
     background: #fbfaf7;
 }
-.da-amount { color: #192d4d; }
-.da-modal-heading { border-color: #e5eaf1; }
 
-.da-report-bar { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin:16px 0; }
-.da-report-bar label { display:flex; flex-direction:column; gap:4px; }
+.da-amount {
+    color: #192d4d;
+}
+
+.da-modal-heading {
+    border-color: #e5eaf1;
+}
+
+.da-report-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: end;
+    margin: 16px 0;
+}
+
+.da-report-bar label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+/* =========================================
+   PDF REPORT SECTION
+========================================= */
+
+.da-report-panel {
+    background: #ffffff;
+    border: 1px solid #e5eaf1;
+    border-radius: 14px;
+    padding: 24px;
+    margin: 18px 0;
+    box-shadow: 0 3px 14px rgba(23, 43, 73, 0.05);
+}
+
+/* Report heading */
+
+.da-report-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 15px;
+    margin-bottom: 22px;
+}
+
+.da-report-heading h3 {
+    margin: 5px 0;
+    font-size: 22px;
+    font-weight: 700;
+    color: #192d4d;
+}
+
+.da-report-heading p {
+    margin: 0;
+    font-size: 14px;
+    color: #68758a;
+    line-height: 1.5;
+}
+
+/* PDF badge */
+
+.da-report-format {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7px 14px;
+    background: #f8eed9;
+    color: #a57a32;
+    border: 1px solid #e5d4b3;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+/* Monthly and yearly report grid */
+
+.da-report-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+/* Individual report card */
+
+.da-report-option {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 13px;
+    padding: 20px;
+    background: #f8fafc;
+    border: 1px solid #e5eaf1;
+    border-radius: 12px;
+    transition: border-color 0.2s ease;
+}
+
+.da-report-option:hover {
+    border-color: #d8c39c;
+}
+
+/* Report icon */
+
+.da-report-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    background: #f8eed9;
+    color: #a57a32;
+    border-radius: 10px;
+}
+
+/* Report text */
+
+.da-report-info {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.da-report-info strong {
+    font-size: 17px;
+    font-weight: 700;
+    color: #192d4d;
+}
+
+.da-report-info small {
+    font-size: 13px;
+    font-weight: 600;
+    color: #a57a32;
+}
+
+.da-report-info p {
+    margin: 3px 0 0;
+    color: #68758a;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+/* Year selection */
+
+.da-year-selector {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+}
+
+.da-year-selector label {
+    color: #26364d;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.da-year-selector input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 12px;
+    border: 1px solid #dce3ec;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #192d4d;
+    font-size: 14px;
+    outline: none;
+}
+
+.da-year-selector input:focus {
+    border-color: #bd9144;
+    box-shadow: 0 0 0 3px rgba(189, 145, 68, 0.14);
+}
+
+/* Download buttons */
+
+.da-report-option .da-download-btn {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.da-report-option .da-primary-btn {
+    background: #192d4d;
+    border: 1px solid #192d4d;
+    color: #ffffff;
+}
+
+.da-report-option .da-primary-btn:hover {
+    background: #29466b;
+    border-color: #29466b;
+}
+
+.da-report-option .da-secondary-btn {
+    background: #f8eed9;
+    border: 1px solid #e5d4b3;
+    color: #192d4d;
+}
+
+.da-report-option .da-secondary-btn:hover {
+    background: #f1e3c7;
+    border-color: #d8c39c;
+}
+
+/* Disabled state */
+
+.da-report-option button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* =========================================
+   MOBILE RESPONSIVE
+========================================= */
+
+@media (max-width: 768px) {
+
+    .da-report-panel {
+        padding: 16px;
+        margin: 14px 0;
+    }
+
+    .da-report-grid {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+
+    .da-report-option {
+        padding: 16px;
+    }
+
+    .da-report-heading h3 {
+        font-size: 19px;
+    }
+
+    .da-report-heading p {
+        font-size: 13px;
+    }
+}
+
+@media (max-width: 480px) {
+
+    .da-report-heading {
+        gap: 8px;
+    }
+
+    .da-report-format {
+        padding: 5px 10px;
+    }
+
+    .da-report-info strong {
+        font-size: 16px;
+    }
+
+    .da-report-option .da-download-btn {
+        font-size: 13px;
+    }
+}

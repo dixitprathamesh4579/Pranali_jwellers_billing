@@ -57,6 +57,7 @@ export default function DailyAccounts() {
 
     const [year, month] = selectedMonth.split("-").map(Number);
 
+
     const fetchData = useCallback(async () => {
         setLoading(true);
         setError("");
@@ -105,28 +106,59 @@ export default function DailyAccounts() {
 
     const downloadReport = async (yearly) => {
         setDownloading(true);
+
         try {
-            const query = yearly ? `year=${reportYear}` : `year=${year}&month=${month}`;
-            const response = await apiFetch(`/daily-accounts/report/pdf?${query}`);
+            const query = yearly
+                ? `year=${reportYear}`
+                : `year=${year}&month=${month}`;
+
+            const response = await apiFetch(
+                `/daily-accounts/report/pdf?${query}`
+            );
+
             if (!response.ok) {
                 const data = await response.json();
-                throw new Error(data.message || "Download failed.");
+
+                throw new Error(
+                    data.message || "PDF download failed."
+                );
             }
-            const url = URL.createObjectURL(await response.blob());
+
+            const blob = await response.blob();
+
+            const url = URL.createObjectURL(blob);
+
             const link = document.createElement("a");
+
             link.href = url;
-            link.download = `daily-accounts-${yearly ? reportYear : selectedMonth}.pdf`;
+
+            link.download = yearly
+                ? `daily-accounts-${reportYear}.pdf`
+                : `daily-accounts-${selectedMonth}.pdf`;
+
             document.body.appendChild(link);
+
             link.click();
+
             link.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch (err) {
-            toast.error(err.message || "Unable to download report.");
+
+            setTimeout(() => {
+                URL.revokeObjectURL(url);
+            }, 1000);
+
+            toast.success("PDF downloaded successfully.");
+
+        } catch (error) {
+            console.error("PDF Download Error:", error);
+
+            toast.error(
+                error.message || "Unable to download PDF."
+            );
+
         } finally {
             setDownloading(false);
         }
     };
-
     const openAddForm = () => {
         setEditingId(null);
         setForm(emptyForm());
@@ -257,37 +289,163 @@ export default function DailyAccounts() {
             </div>
 
 
-            <div className="da-report-bar">
-                <button type="button" className="da-secondary-btn" disabled={downloading || !selectedMonth}
-                    onClick={() => downloadReport(false)}>
-                    {downloading ? "Preparing..." : "Download Selected Month PDF"}
-                </button>
-                <label>Report year
-                    <input type="number" min="2000" max="9998" value={reportYear}
-                        onChange={e => setReportYear(Number(e.target.value))} />
-                </label>
-                <button type="button" className="da-secondary-btn" disabled={downloading || !Number.isInteger(reportYear) || reportYear < 2000 || reportYear > 9998}
-                    onClick={() => downloadReport(true)}>
-                    Download Full Year PDF
-                </button>
-            </div>
-            <div className="da-summary-grid">
-                <article className="da-summary-card da-credit">
-                    <span>Income / Sales</span>
-                    <strong>{loading ? "Loading..." : money(summary.totalCredit)}</strong>
-                    <small>Total CREDIT for selected month</small>
-                </article>
-                <article className="da-summary-card da-debit">
-                    <span>Expenses / Investment</span>
-                    <strong>{loading ? "Loading..." : money(summary.totalDebit)}</strong>
-                    <small>Total DEBIT for selected month</small>
-                </article>
-                <article className="da-summary-card da-balance">
-                    <span>Net Balance</span>
-                    <strong>{loading ? "Loading..." : money(summary.netBalance)}</strong>
-                    <small>Income / Sales minus Expenses / Investment</small>
-                </article>
-            </div>
+            <section className="da-report-panel">
+
+                {/* Report Heading */}
+                <div className="da-report-heading">
+
+                    <div>
+                        <span className="da-eyebrow">
+                            ACCOUNT REPORTS
+                        </span>
+
+                        <h3>Download PDF Reports</h3>
+
+                        <p>
+                            Download monthly and yearly account reports
+                            with complete financial summaries.
+                        </p>
+                    </div>
+
+                    <span className="da-report-format">
+                        PDF
+                    </span>
+
+                </div>
+
+                <div className="da-report-grid">
+
+                    {/* Monthly Report */}
+                    <div className="da-report-option">
+
+                        <div className="da-report-icon">
+                            <svg
+                                width="24"
+                                height="24"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                            >
+                                <rect
+                                    x="3"
+                                    y="5"
+                                    width="18"
+                                    height="16"
+                                    rx="2"
+                                />
+
+                                <path d="M16 3v4M8 3v4M3 10h18" />
+
+                                <path d="M8 14h2m4 0h2m-8 4h2" />
+                            </svg>
+                        </div>
+
+                        <div className="da-report-info">
+
+                            <strong>Monthly Report</strong>
+
+                            <small>
+                                {monthLabel}
+                            </small>
+
+                            <p>
+                                Monthly credit, debit, balance and
+                                transaction history.
+                            </p>
+
+                        </div>
+
+                        <button
+                            type="button"
+                            className="da-primary-btn da-download-btn"
+                            disabled={downloading || !selectedMonth}
+                            onClick={() => downloadReport(false)}
+                        >
+                            {downloading
+                                ? "Preparing PDF..."
+                                : "Download Monthly PDF"}
+                        </button>
+
+                    </div>
+
+                    {/* Yearly Report */}
+                    <div className="da-report-option">
+
+                        <div className="da-report-icon">
+
+                            <svg
+                                width="24"
+                                height="24"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                            >
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+
+                                <path d="M14 2v6h6" />
+
+                                <path d="M8 13h8M8 17h8" />
+                            </svg>
+
+                        </div>
+
+                        <div className="da-report-info">
+
+                            <strong>Yearly Report</strong>
+
+                            <small>
+                                January to December
+                            </small>
+
+                            <p>
+                                All 12 monthly summaries, yearly totals
+                                and transaction history.
+                            </p>
+
+                        </div>
+
+                        <div className="da-year-selector">
+
+                            <label htmlFor="reportYear">
+                                Select Report Year
+                            </label>
+
+                            <input
+                                id="reportYear"
+                                type="number"
+                                min="2000"
+                                max="9998"
+                                value={reportYear}
+                                onChange={(e) =>
+                                    setReportYear(Number(e.target.value))
+                                }
+                            />
+
+                        </div>
+
+                        <button
+                            type="button"
+                            className="da-secondary-btn da-download-btn"
+                            disabled={
+                                downloading ||
+                                !Number.isInteger(reportYear) ||
+                                reportYear < 2000 ||
+                                reportYear > 9998
+                            }
+                            onClick={() => downloadReport(true)}
+                        >
+                            {downloading
+                                ? "Preparing PDF..."
+                                : "Download Yearly PDF"}
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </section>
 
             {error && <div className="da-error" role="alert">{error}</div>}
 
@@ -424,14 +582,14 @@ export default function DailyAccounts() {
                 details={
                     deleteTarget
                         ? [
-                              { label: "Date", value: String(deleteTarget.transaction_date || "").slice(0, 10) },
-                              { label: "Type", value: deleteTarget.transaction_type },
-                              { label: "Category", value: String(deleteTarget.e_type || "").replace("_", " ") },
-                              { label: "Amount", value: money(deleteTarget.amount) },
-                              ...(deleteTarget.reason
-                                  ? [{ label: "Reason", value: deleteTarget.reason }]
-                                  : []),
-                          ]
+                            { label: "Date", value: String(deleteTarget.transaction_date || "").slice(0, 10) },
+                            { label: "Type", value: deleteTarget.transaction_type },
+                            { label: "Category", value: String(deleteTarget.e_type || "").replace("_", " ") },
+                            { label: "Amount", value: money(deleteTarget.amount) },
+                            ...(deleteTarget.reason
+                                ? [{ label: "Reason", value: deleteTarget.reason }]
+                                : []),
+                        ]
                         : []
                 }
                 confirmLabel={deleting ? "Deleting..." : "Permanently Delete"}
