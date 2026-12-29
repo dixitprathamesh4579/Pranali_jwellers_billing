@@ -423,7 +423,7 @@ const getMonthlySummary = async (req, res) => {
 const downloadReport = async (req, res) => {
     try {
 
-        
+
         const year = Number(req.query.year);
 
         const month =
@@ -496,6 +496,31 @@ const downloadReport = async (req, res) => {
              ORDER BY transaction_date ASC, id ASC`,
             [startDate, endDate]
         );
+        if (rows.length === 0) {
+            const monthNames = [
+                "January",
+                "February",
+                "March",
+                "April",
+                "May",
+                "June",
+                "July",
+                "August",
+                "September",
+                "October",
+                "November",
+                "December",
+            ];
+
+            const message = month
+                ? `No records found for ${monthNames[Number(month) - 1]} ${year}.`
+                : `No records found for the year ${year}.`;
+
+            return res.status(404).json({
+                success: false,
+                message,
+            });
+        }
 
         // Prepare all 12 months
         const monthlyData = monthNames.map(name => ({

@@ -179,14 +179,25 @@ export default function DailyAccounts() {
 
             if (!response.ok) {
 
-                const error = await response
-                    .json()
-                    .catch(() => ({}));
+                let errorMessage = "Failed to download report.";
 
-                throw new Error(
-                    error.message ||
-                    "Failed to download PDF"
-                );
+                try {
+                    const data = await response.json();
+                    errorMessage = data.message || errorMessage;
+                } catch {
+                    throw new Error(
+                        error.message ||
+                        "Failed to download PDF"
+                    );
+                }
+
+                toast({
+                    title: "Report unavailable",
+                    description: errorMessage,
+                    variant: "warning",
+                });
+
+                return;
             }
 
             const blob = await response.blob();
@@ -362,7 +373,24 @@ export default function DailyAccounts() {
                     onChange={(e) => setSelectedMonth(e.target.value)}
                 />
             </div>
+            <div className="da-summary-grid">
 
+                <div className="da-summary-card">
+                    <span>Total Credit</span>
+                    <h3>{money(summary.totalCredit)}</h3>
+                </div>
+
+                <div className="da-summary-card">
+                    <span>Total Debit</span>
+                    <h3>{money(summary.totalDebit)}</h3>
+                </div>
+
+                <div className="da-summary-card">
+                    <span>Net Balance</span>
+                    <h3>{money(summary.netBalance)}</h3>
+                </div>
+
+            </div>
 
             {/* PDF REPORT SECTION */}
 
