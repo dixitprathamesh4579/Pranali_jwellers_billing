@@ -9,11 +9,13 @@ const {
     updateTransaction,
     deleteTransaction,
     getMonthlySummary,
+    downloadReport,
 } = require("../controllers/dailyAccountsController");
 
 router.use(authenticateToken);
 
 router.get("/summary/monthly", getMonthlySummary);
+router.get("/report/pdf", downloadReport);
 router.post("/", createTransaction);
 router.get("/", getTransactions);
 router.put("/:id", updateTransaction);

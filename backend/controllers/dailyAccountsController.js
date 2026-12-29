@@ -1,4 +1,5 @@
 const pool = require("../config/db");
+const PDFDocument = require("pdfkit");
 
 // ==========================================
 // CONSTANTS
@@ -417,6 +418,79 @@ const getMonthlySummary = async (req, res) => {
 };
 
 
+
+// Download a monthly or calendar-year transaction report.
+const downloadReport = async (req, res) => {
+    const year = Number(req.query.year);
+    const month = req.query.month === undefined ? null : Number(req.query.month);
+    if (!Number.isInteger(year) || year < 2000 || year > 9998 ||
+        (month !== null && (!Number.isInteger(month) || month < 1 || month > 12))) {
+        return res.status(400).json({ success: false, message: "Invalid report period." });
+    }
+    const start = `${year}-${String(month || 1).padStart(2, "0")}-01`;
+    const end = month === null || month === 12
+        ? `${year + 1}-01-01`
+        : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+    try {
+        const [rows] = await pool.execute(
+            `SELECT id, DATE_FORMAT(transaction_date, '%Y-%m-%d') AS transaction_date,
+             amount, transaction_type, reason, e_type FROM daily_transactions
+             WHERE transaction_date >= ? AND transaction_date < ?
+             ORDER BY transaction_date ASC, id ASC`, [start, end]
+        );
+        const credit = rows.filter(r => r.transaction_type === "CREDIT").reduce((s,r) => s + Number(r.amount), 0);
+        const debit = rows.filter(r => r.transaction_type === "DEBIT").reduce((s,r) => s + Number(r.amount), 0);
+        const period = month === null ? String(year) : `${String(month).padStart(2,"0")}-${year}`;
+        const amount = v => "Rs. " + Number(v).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2});
+        const doc = new PDFDocument({ size: "A4", margin: 40, info: { Title: `Daily Accounts ${period}` } });
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="daily-accounts-${period}.pdf"`);
+        doc.pipe(res);
+        doc.font("Helvetica-Bold").fontSize(20).text("PRANALI JEWELLERS");
+        doc.font("Helvetica").fontSize(13).text(`Daily Accounts Report - ${period}`);
+        doc.moveDown().fontSize(11).text(`Total Credit: ${amount(credit)}`);
+        doc.text(`Total Debit: ${amount(debit)}`);
+        doc.text(`Net Balance: ${amount(credit-debit)}`);
+        doc.text(`Transactions: ${rows.length}`);
+        doc.moveDown();
+        const columns = [
+            {label:"ID", key:"id", width:38},
+            {label:"Date", key:"transaction_date", width:72},
+            {label:"Type", key:"transaction_type", width:58},
+            {label:"Category", key:"e_type", width:70},
+            {label:"Amount", key:"amount", width:95},
+            {label:"Reason", key:"reason", width:182}
+        ];
+        const header = () => {
+            let x = 40;
+            doc.font("Helvetica-Bold").fontSize(9);
+            columns.forEach(c => { doc.text(c.label,x,doc.y,{continued:true,width:c.width}); x += c.width; });
+            doc.text("");
+            doc.moveDown(0.3);
+        };
+        header();
+        doc.font("Helvetica").fontSize(9);
+        if (!rows.length) doc.text("No transactions found for this period.");
+        for (const r of rows) {
+            const reason = String(r.reason || "-").replace(/[^\x20-\x7E]/g, "?");
+            const height = Math.max(14, doc.heightOfString(reason,{width:182}) + 4);
+            if (doc.y + height > doc.page.height - 45) { doc.addPage(); header(); }
+            const y = doc.y;
+            let x = 40;
+            columns.forEach(c => {
+                doc.text(c.key === "amount" ? amount(r[c.key]) : c.key === "reason" ? reason : String(r[c.key] ?? "-"),x,y,{width:c.width});
+                x += c.width;
+            });
+            doc.y = y + height;
+        }
+        doc.end();
+    } catch (error) {
+        console.error("Report download error:", error);
+        if (!res.headersSent) return res.status(500).json({success:false,message:"Failed to generate report."});
+        res.destroy();
+    }
+};
+
 // ==========================================
 // EXPORT CONTROLLERS
 // ==========================================
@@ -426,5 +500,6 @@ module.exports = {
     getTransactions,
     updateTransaction,
     deleteTransaction,
-    getMonthlySummary
+    getMonthlySummary,
+    downloadReport
 };
