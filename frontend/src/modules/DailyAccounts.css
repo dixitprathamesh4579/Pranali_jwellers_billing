@@ -632,3 +632,6 @@
 }
 .da-amount { color: #192d4d; }
 .da-modal-heading { border-color: #e5eaf1; }
+
+.da-report-bar { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin:16px 0; }
+.da-report-bar label { display:flex; flex-direction:column; gap:4px; }

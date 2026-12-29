@@ -42,6 +42,8 @@ export default function DailyAccounts() {
     const [transactions, setTransactions] = useState([]);
     const [summary, setSummary] = useState({ totalCredit: 0, totalDebit: 0, netBalance: 0 });
     const [selectedMonth, setSelectedMonth] = useState(monthKey(new Date()));
+    const [reportYear, setReportYear] = useState(new Date().getFullYear());
+    const [downloading, setDownloading] = useState(false);
     const [filter, setFilter] = useState("ALL");
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -99,6 +101,31 @@ export default function DailyAccounts() {
             return inMonth && matchesFilter;
         });
     }, [transactions, selectedMonth, filter]);
+
+
+    const downloadReport = async (yearly) => {
+        setDownloading(true);
+        try {
+            const query = yearly ? `year=${reportYear}` : `year=${year}&month=${month}`;
+            const response = await apiFetch(`/daily-accounts/report/pdf?${query}`);
+            if (!response.ok) {
+                const data = await response.json();
+                throw new Error(data.message || "Download failed.");
+            }
+            const url = URL.createObjectURL(await response.blob());
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `daily-accounts-${yearly ? reportYear : selectedMonth}.pdf`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (err) {
+            toast.error(err.message || "Unable to download report.");
+        } finally {
+            setDownloading(false);
+        }
+    };
 
     const openAddForm = () => {
         setEditingId(null);
@@ -229,6 +256,21 @@ export default function DailyAccounts() {
                 />
             </div>
 
+
+            <div className="da-report-bar">
+                <button type="button" className="da-secondary-btn" disabled={downloading || !selectedMonth}
+                    onClick={() => downloadReport(false)}>
+                    {downloading ? "Preparing..." : "Download Selected Month PDF"}
+                </button>
+                <label>Report year
+                    <input type="number" min="2000" max="9998" value={reportYear}
+                        onChange={e => setReportYear(Number(e.target.value))} />
+                </label>
+                <button type="button" className="da-secondary-btn" disabled={downloading || !Number.isInteger(reportYear) || reportYear < 2000 || reportYear > 9998}
+                    onClick={() => downloadReport(true)}>
+                    Download Full Year PDF
+                </button>
+            </div>
             <div className="da-summary-grid">
                 <article className="da-summary-card da-credit">
                     <span>Income / Sales</span>
