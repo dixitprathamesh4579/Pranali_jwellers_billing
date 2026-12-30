@@ -65,11 +65,7 @@ const envOrigins = String(
 
 const allowedOrigins = [
     "http://localhost:5173",
-    "http://localhost:3000",
-    "https://localhost",
-    "http://localhost",
-    "capacitor://localhost",
-    "https://pranali-jwellers-billing.dixitprathamesh4579.workers.dev",
+    "https://pranali-jwellers-billing-frontend.onrender.com",
     ...envOrigins
 ];
 
@@ -350,7 +346,7 @@ app.post(
                 existingOtp &&
                 existingOtp.sentAt &&
                 Date.now() - existingOtp.sentAt <
-                    OTP_RESEND_COOLDOWN_MS
+                OTP_RESEND_COOLDOWN_MS
             ) {
 
                 return res.status(429).json({
@@ -502,7 +498,7 @@ app.post(
 
             const otpMatches =
                 suppliedOtpBuffer.length ===
-                    storedOtpBuffer.length &&
+                storedOtpBuffer.length &&
                 crypto.timingSafeEqual(
                     suppliedOtpBuffer,
                     storedOtpBuffer
@@ -780,7 +776,7 @@ app.post(
 
             if (
                 receivedBuffer.length !==
-                    expectedBuffer.length ||
+                expectedBuffer.length ||
                 !crypto.timingSafeEqual(
                     receivedBuffer,
                     expectedBuffer
