@@ -65,6 +65,7 @@ const envOrigins = String(
 
 const allowedOrigins = [
     "http://localhost:5173",
+    "https://localhost",
     "https://pranali-jwellers-billing-frontend.onrender.com",
     ...envOrigins
 ];
