@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const jwt = require("jsonwebtoken");
+const { hashPassword, verifyPassword } = require("./utils/password");
 
 require("dotenv").config();
 
@@ -293,7 +294,7 @@ function generateOTP() {
 // ======================================
 
 app.post(
-    "/api/auth/send-otp",
+    "/api/auth/forgot-password",
 
     sendOtpLimiter,
 
@@ -332,10 +333,7 @@ app.post(
 
             if (users.length === 0) {
 
-                return res.status(403).json({
-                    message:
-                        "This email is not authorized."
-                });
+                return res.json({ message: "If the account is authorized, a reset code will be sent." });
             }
 
             // Prevent repeated OTP requests.
@@ -395,7 +393,7 @@ app.post(
             }
 
             return res.status(200).json({
-                message: "OTP sent successfully."
+                message: "If the account is authorized, a reset code will be sent."
             });
 
         } catch (error) {
@@ -419,7 +417,7 @@ app.post(
 // ======================================
 
 app.post(
-    "/api/auth/verify-otp",
+    "/api/auth/reset-password",
 
     verifyOtpLimiter,
 
@@ -436,6 +434,11 @@ app.post(
             const otp = String(
                 req.body?.otp || ""
             );
+
+            const password = req.body?.password;
+            if (typeof password !== "string" || password.length < 8 || password.length > 128) {
+                return res.status(400).json({ message: "Password must contain 8–128 characters." });
+            }
 
             // Validate input.
 
@@ -514,6 +517,9 @@ app.post(
                 });
             }
 
+            // Consume before asynchronous work to prevent concurrent reuse.
+            otpStore.delete(email);
+
             // Recheck user authorization.
 
             const [users] = await pool.execute(
@@ -537,43 +543,13 @@ app.post(
                 });
             }
 
-            // OTP must be single-use.
-
-            otpStore.delete(email);
-
-            // Generate JWT valid for 24 hours.
-
-            const token = jwt.sign(
-                {
-                    userId: users[0].id,
-
-                    email: email
-                },
-
-                process.env.JWT_SECRET,
-
-                {
-                    expiresIn: "24h"
-                }
+            const passwordHash = await hashPassword(password);
+            const [result] = await pool.execute(
+                "UPDATE authorized_users SET password_hash = ? WHERE id = ? AND is_active = TRUE",
+                [passwordHash, users[0].id]
             );
-
-            return res.status(200).json({
-
-                message:
-                    "OTP verified successfully.",
-
-                authenticated: true,
-
-                token: token,
-
-                expiresIn: 86400,
-
-                user: {
-                    id: users[0].id,
-
-                    email: email
-                }
-            });
+            if (!result.affectedRows) return res.status(403).json({ message: "Account unavailable." });
+            return res.json({ message: "Password updated. Please sign in." });
 
         } catch (error) {
 
@@ -590,6 +566,25 @@ app.post(
     }
 );
 
+
+const passwordLoginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { message: "Too many login attempts. Try again later." } });
+app.post("/api/auth/login", passwordLoginLimiter, async (req, res) => {
+    try {
+        const email = String(req.body?.email || "").trim().toLowerCase();
+        const password = req.body?.password;
+        if (!email || email.length > 255 || typeof password !== "string" || !password || password.length > 128) {
+            return res.status(400).json({ message: "Enter your email and password." });
+        }
+        const [users] = await pool.execute("SELECT id, email, password_hash FROM authorized_users WHERE email = ? AND is_active = TRUE LIMIT 1", [email]);
+        const user = users[0];
+        if (!(await verifyPassword(password, user?.password_hash))) return res.status(401).json({ message: "Invalid email or password. Use Forgot password to set or reset your password." });
+        const token = jwt.sign({ userId: user.id, email: user.email }, process.env.JWT_SECRET, { expiresIn: "24h" });
+        return res.json({ authenticated: true, token, expiresIn: 86400, user: { id: user.id, email: user.email } });
+    } catch (error) {
+        console.error("Password login error:", error.message);
+        return res.status(500).json({ message: "An internal server error occurred." });
+    }
+});
 
 // ======================================
 // 9. CHECK LOGIN SESSION
